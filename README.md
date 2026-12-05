@@ -98,31 +98,6 @@ mode: liuyao
 
 无效爻数据、未知字段、词表外的属性或数量不符的 `yao` 会显示错误，且不触发写回。
 
-## 构建与测试
-
-需要 Node.js 与 npm：
-
-```bash
-npm install
-npm test
-npm run check
-npm run build
-```
-
-开发时自动重建：
-
-```bash
-npm run dev
-```
-
-构建后，将以下三个文件复制到目标 vault 的 `.obsidian/plugins/shushu-workshop/`：
-
-- `main.js`
-- `manifest.json`
-- `styles.css`
-
-然后在 Obsidian 设置的第三方插件中启用“Shushu Workshop”。修改构建产物后，需要禁用再启用插件，或重载 Obsidian。
-
 ## 当前边界
 
 - 不自动起卦、不自动排盘。
@@ -130,14 +105,3 @@ npm run dev
 - 六亲、六神、地支、世应、动爻均手工填写；梅花体用由动爻所在卦自动计算。
 - 不做互卦、变卦自动推导；互卦与变卦通过“添加卦象”手动排盘。
 - 梅花、六爻之外的其他术数模块留待后续开发。
-
-## 源码结构
-
-- `src/core/gua.ts`：八卦、六十四卦、卦宫、别名和变爻。
-- `src/core/attrs.ts`：六亲 / 六神 / 地支词表与世应校验。
-- `src/core/yaml.ts`：YAML 子集解析与序列化。
-- `src/core/block.ts`：代码块数据模型、新旧格式解析、序列化与失败关闭的局部替换。
-- `src/core/layout.ts`：组内不可变更新、插入、删除、复制。
-- `src/ui/gua-renderer.ts`：普通 / 六爻 / 梅花三种卡片渲染。
-- `src/app/`：代码块处理器、属性面板、卦象选择器与安全写回。
-- `tests/`：标准卦表、爻位往返、YAML 往返、旧格式兼容、属性校验与局部写回。
