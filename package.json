@@ -1,0 +1,20 @@
+{
+  "name": "shushu-workshop",
+  "version": "0.1.0",
+  "description": "在 Obsidian 中展示卦象、手工排卦，并将结果保存为可编辑的 Markdown 笔记。",
+  "private": true,
+  "scripts": {
+    "dev": "node esbuild.config.mjs --watch",
+    "build": "node esbuild.config.mjs",
+    "check": "tsc --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "esbuild": "^0.28.2",
+    "obsidian": "^1.14.4",
+    "typescript": "^5.6.0",
+    "vitest": "^5.1.0"
+  }
+}
