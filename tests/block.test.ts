@@ -3,29 +3,56 @@ import {
   createGuaBlock,
   enableLiuyao,
   parseBlockSource,
+  parseGroupSource,
   replaceBlockSource,
   serializeBlockSource,
+  serializeGroupSource,
+  setBlockLineAttr,
+  setBlockMeta,
   setBlockNote,
+  setGuaMode,
   toYiguaMarkdown,
   toggleBlockLine,
 } from "../src/core/block";
 
 describe("卦象代码块", () => {
-  it("默认仅保存爻数据，不产生空文本", () => {
+  it("默认序列化为 YAML 单卦", () => {
     const block = createGuaBlock("111101");
-    expect(serializeBlockSource(block)).toBe("111101");
-    expect(toYiguaMarkdown(block)).toBe("```yigua\n111101\n```");
-    expect(parseBlockSource("111101")).toEqual({ ok: true, block });
+    expect(serializeBlockSource(block)).toBe('- lines: "111101"');
+    expect(toYiguaMarkdown(block)).toBe('```yigua\n- lines: "111101"\n```');
+    expect(parseGroupSource('- lines: "111101"')).toEqual({ ok: true, blocks: [block] });
   });
 
   it("六爻模式只序列化非空标注", () => {
     let block = enableLiuyao(createGuaBlock("111101"));
-    expect(serializeBlockSource(block)).toBe("111101\nmode: liuyao");
+    expect(serializeBlockSource(block)).toBe('- lines: "111101"\n  mode: liuyao');
     block = setBlockNote(block, 0, " 初爻文字 ");
     block = setBlockNote(block, 5, "上爻：文字");
-    const source = "111101\nmode: liuyao\n初爻: 初爻文字\n上爻: 上爻：文字";
+    const source = '- lines: "111101"\n  mode: liuyao\n  初爻: "初爻文字"\n  上爻: "上爻：文字"';
     expect(serializeBlockSource(block)).toBe(source);
-    expect(parseBlockSource(source)).toEqual({ ok: true, block });
+    expect(parseGroupSource(source)).toEqual({ ok: true, blocks: [block] });
+  });
+
+  it("旧格式仍可读，编辑后迁移为 YAML", () => {
+    const legacy = "111101\nmode: liuyao\n初爻: 旧标注";
+    const parsed = parseGroupSource(legacy);
+    expect(parsed.ok).toBe(true);
+    if (parsed.ok) {
+      expect(parsed.blocks[0]?.mode).toBe("liuyao");
+      expect(parsed.blocks[0]?.notes[0]).toBe("旧标注");
+    }
+    const migrated = serializeGroupSource(parsed.ok ? parsed.blocks : []);
+    expect(migrated).toBe('- lines: "111101"\n  mode: liuyao\n  初爻: "旧标注"');
+  });
+
+  it("多卦 YAML 往返并保留 label", () => {
+    const blocks = [
+      { ...createGuaBlock("111110"), label: "本卦" },
+      { ...createGuaBlock("111101"), label: "变卦" },
+    ];
+    const source = '- lines: "111110"\n  label: "本卦"\n- lines: "111101"\n  label: "变卦"';
+    expect(serializeGroupSource(blocks)).toBe(source);
+    expect(parseGroupSource(source)).toEqual({ ok: true, blocks });
   });
 
   it("变爻不改变模式与各爻位文字", () => {
@@ -36,9 +63,36 @@ describe("卦象代码块", () => {
     expect(changed.notes[5]).toBe("保留这段文字");
   });
 
-  it("三爻标注使用初、二、上爻", () => {
-    const block = setBlockNote(enableForTrigram(), 1, "中爻文字");
-    expect(serializeBlockSource(block)).toBe("111\nmode: liuyao\n二爻: 中爻文字");
+  it("属性面板字段：世应、六亲、六神、地支、动爻", () => {
+    let block = setBlockMeta(createGuaBlock("111101"), { shi: 5, ying: 2 });
+    block = setBlockLineAttr(block, 0, {
+      liuqin: "父母",
+      liushen: "青龙",
+      dizhi: "寅",
+      dong: true,
+    });
+    const source = serializeBlockSource(block);
+    expect(source).toContain("meta:");
+    expect(source).toContain("shi: 5");
+    expect(source).toContain("ying: 2");
+    expect(source).toContain("yao:");
+    expect(source).toContain("liuqin: \"父母\"");
+    expect(source).toContain("liushen: \"青龙\"");
+    expect(source).toContain("dizhi: \"寅\"");
+    expect(source).toContain("dong: true");
+    const parsed = parseGroupSource(source);
+    expect(parsed.ok).toBe(true);
+    if (parsed.ok) {
+      expect(parsed.blocks[0]?.meta?.shi).toBe(5);
+      expect(parsed.blocks[0]?.lineAttrs?.[0]?.liuqin).toBe("父母");
+      expect(parsed.blocks[0]?.lineAttrs?.[0]?.dong).toBe(true);
+    }
+  });
+
+  it("拒绝词表外的属性与无效世应", () => {
+    expect(() => setBlockLineAttr(createGuaBlock("111101"), 0, { liuqin: "不存在" })).toThrow();
+    expect(() => setBlockMeta(createGuaBlock("111101"), { shi: 6 })).toThrow();
+    expect(() => setGuaMode(createGuaBlock("111"), "liuyao")).toThrow();
   });
 
   it("支持中文冒号、外围空行和 CRLF 解析", () => {
@@ -56,59 +110,62 @@ describe("卦象代码块", () => {
     "111111\nmode: liuyao\n初爻: 一\n初爻: 二",
     "111\nmode: liuyao\n三爻: 三爻顶部应称上爻",
     "111111\nunknown: value",
+    '- lines: "111111"\n  yao:\n    - liuqin: "不存在"',
+    '- lines: "111111"\n  meta:\n    shi: 9',
   ])("拒绝无效内容：%s", (source) => {
-    expect(parseBlockSource(source).ok).toBe(false);
-  });
-
-  it("只有六十四卦能开启六爻标注", () => {
-    expect(() => enableLiuyao(createGuaBlock("111"))).toThrow();
+    expect(parseGroupSource(source).ok).toBe(false);
   });
 });
-
-// The production UI only offers liuyao on hexagrams. This fixture exercises the
-// parser/serializer's three-line note labels without changing that UI rule.
-function enableForTrigram() {
-  return { ...createGuaBlock("111"), mode: "liuyao" as const };
-}
 
 describe("局部写回", () => {
   it("两个相同卦只替换指定位置", () => {
     const text = [
       "# 标题",
       "```yigua",
-      "111111",
+      "- lines: \"111111\"",
       "```",
       "中间内容",
       "```yigua",
-      "111111",
+      "- lines: \"111111\"",
       "```",
       "结尾",
     ].join("\n");
-    const result = replaceBlockSource(text, { lineStart: 5, lineEnd: 7 }, "111111", "111110");
+    const result = replaceBlockSource(
+      text,
+      { lineStart: 5, lineEnd: 7 },
+      '- lines: "111111"',
+      '- lines: "111110"',
+    );
     expect(result.ok).toBe(true);
     if (!result.ok) return;
     const rows = result.text.split("\n");
-    expect(rows[2]).toBe("111111");
-    expect(rows[6]).toBe("111110");
+    expect(rows[2]).toBe('- lines: "111111"');
+    expect(rows[6]).toBe('- lines: "111110"');
     expect(rows[0]).toBe("# 标题");
     expect(rows[4]).toBe("中间内容");
     expect(rows[8]).toBe("结尾");
   });
 
-  it("多行模式替换只改变目标代码块", () => {
+  it("旧格式写回时迁移为 YAML 且只改变目标块", () => {
     const text = "前文\r\n```yigua\r\n111111\r\n```\r\n后文";
-    const next = "111110\nmode: liuyao\n上爻: 标注";
+    const next = '- lines: "111110"\n  mode: liuyao\n  上爻: "标注"';
     const result = replaceBlockSource(text, { lineStart: 1, lineEnd: 3 }, "111111", next);
     expect(result.ok).toBe(true);
     if (!result.ok) return;
-    expect(result.text).toBe("前文\r\n```yigua\r\n111110\r\nmode: liuyao\r\n上爻: 标注\r\n```\r\n后文");
-    expect(result.text.replace(/\r\n/g, "")).not.toContain("\n");
+    expect(result.text).toBe(
+      "前文\r\n```yigua\r\n- lines: \"111110\"\r\n  mode: liuyao\r\n  上爻: \"标注\"\r\n```\r\n后文",
+    );
   });
 
   it("LF 文档保持 LF 与末尾换行", () => {
     const text = "```yigua\n111\n```\n";
-    const result = replaceBlockSource(text, { lineStart: 0, lineEnd: 2 }, "111", "110");
-    expect(result).toEqual({ ok: true, text: "```yigua\n110\n```\n" });
+    const result = replaceBlockSource(
+      text,
+      { lineStart: 0, lineEnd: 2 },
+      "111",
+      '- lines: "110"',
+    );
+    expect(result).toEqual({ ok: true, text: '```yigua\n- lines: "110"\n```\n' });
   });
 
   it("位置移动后拒绝写入，不搜索另一个相同块", () => {

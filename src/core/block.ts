@@ -1,12 +1,22 @@
+import {
+  normalizeLineAttr,
+  normalizeMeta,
+  type GuaLineAttr,
+  type GuaMeta,
+} from "./attrs";
 import { isValidGuaLines, lineName, toggleGuaLine } from "./gua";
+import { parseYamlGroup, serializeGroupYaml } from "./yaml";
 
-export type GuaMode = "liuyao";
+export type GuaMode = "liuyao" | "meihua";
 
 export interface GuaBlock {
   readonly lines: string;
   readonly mode?: GuaMode;
+  readonly label?: string;
   /** Zero-based, bottom-up; empty strings are not serialized. */
   readonly notes: readonly string[];
+  readonly meta?: GuaMeta;
+  readonly lineAttrs?: readonly GuaLineAttr[];
 }
 
 export interface BlockHint {
@@ -16,6 +26,10 @@ export interface BlockHint {
 
 export type ParseBlockResult =
   | { readonly ok: true; readonly block: GuaBlock }
+  | { readonly ok: false; readonly error: string };
+
+export type ParseGroupResult =
+  | { readonly ok: true; readonly blocks: readonly GuaBlock[] }
   | { readonly ok: false; readonly error: string };
 
 export type ReplaceBlockResult =
@@ -32,8 +46,47 @@ export function toggleBlockLine(block: GuaBlock, index: number): GuaBlock {
 }
 
 export function enableLiuyao(block: GuaBlock): GuaBlock {
-  if (block.lines.length !== 6) throw new Error("只有六十四卦可以开启六爻手工标注。");
-  return { ...block, mode: "liuyao", notes: [...block.notes] };
+  return setGuaMode(block, "liuyao");
+}
+
+export function setGuaMode(block: GuaBlock, mode: GuaMode | undefined): GuaBlock {
+  if (mode === "liuyao" && block.lines.length !== 6) {
+    throw new Error("只有六十四卦可以开启六爻手工标注。");
+  }
+  const next: Record<string, unknown> = { ...block };
+  if (mode) next.mode = mode;
+  else delete next.mode;
+  return next as unknown as GuaBlock;
+}
+
+export function setBlockMeta(block: GuaBlock, meta: GuaMeta | undefined): GuaBlock {
+  const next: Record<string, unknown> = { ...block };
+  if (meta) {
+    const normalized = normalizeMeta(meta, block.lines.length);
+    if (!normalized) throw new Error("世/应爻位无效。");
+    next.meta = normalized;
+  } else {
+    delete next.meta;
+  }
+  return next as unknown as GuaBlock;
+}
+
+export function setBlockLineAttr(
+  block: GuaBlock,
+  index: number,
+  attr: GuaLineAttr,
+): GuaBlock {
+  if (!Number.isInteger(index) || index < 0 || index >= block.lines.length) {
+    throw new RangeError("无效的爻位。");
+  }
+  const normalized = normalizeLineAttr(attr);
+  if (!normalized) throw new Error("六亲/六神/地支不在词表内。");
+  const lineAttrs = Array.from(
+    { length: block.lines.length },
+    (_, lineIndex) => block.lineAttrs?.[lineIndex] ?? {},
+  );
+  lineAttrs[index] = normalized;
+  return { ...block, lineAttrs, notes: [...block.notes] };
 }
 
 export function setBlockNote(block: GuaBlock, index: number, text: string): GuaBlock {
@@ -47,21 +100,22 @@ export function setBlockNote(block: GuaBlock, index: number, text: string): GuaB
 }
 
 export function serializeBlockSource(block: GuaBlock): string {
-  if (!isValidGuaLines(block.lines)) throw new Error("爻数据必须是三位或六位阴阳数据。");
-  if (block.mode !== "liuyao" && block.notes.some((note) => note.trim() !== "")) {
-    throw new Error("普通展示卦不能包含六爻标注。");
+  return serializeGroupSource([block]);
+}
+
+export function serializeGroupSource(blocks: readonly GuaBlock[]): string {
+  if (blocks.length === 0) throw new Error("一个卦象组至少需要一个卦。");
+  for (const block of blocks) {
+    if (!isValidGuaLines(block.lines)) throw new Error("爻数据必须是三位或六位阴阳数据。");
+    if (block.label && /[\r\n]/.test(block.label)) {
+      throw new Error("label 说明只能是单行文本。");
+    }
   }
-  const rows = [block.lines];
-  if (block.mode === "liuyao") rows.push("mode: liuyao");
-  for (let index = 0; index < block.lines.length; index += 1) {
-    const note = block.notes[index]?.trim() ?? "";
-    if (note) rows.push(`${lineName(index, block.lines.length)}: ${note}`);
-  }
-  return rows.join("\n");
+  return serializeGroupYaml(blocks);
 }
 
 export function toYiguaMarkdown(block: GuaBlock): string {
-  return `\`\`\`yigua\n${serializeBlockSource(block)}\n\`\`\``;
+  return `\`\`\`yigua\n${serializeGroupSource([block])}\n\`\`\``;
 }
 
 function withoutOuterBlankRows(source: string): string[] {
@@ -88,6 +142,7 @@ function noteIndex(label: string, length: number): number {
   return index;
 }
 
+/** Legacy single-gua block parser, kept for reading old notes. */
 export function parseBlockSource(source: string): ParseBlockResult {
   const rows = withoutOuterBlankRows(source);
   const lines = rows[0]?.trim() ?? "";
@@ -98,6 +153,8 @@ export function parseBlockSource(source: string): ParseBlockResult {
   const notes = Array.from({ length: lines.length }, () => "");
   const seenNotes = new Set<number>();
   let mode: GuaMode | undefined;
+  let label: string | undefined;
+  let hasLabel = false;
   let hasNoteRow = false;
 
   for (let rowIndex = 1; rowIndex < rows.length; rowIndex += 1) {
@@ -106,17 +163,28 @@ export function parseBlockSource(source: string): ParseBlockResult {
     const modeMatch = /^mode\s*[:：]\s*(\S+)\s*$/.exec(row);
     if (modeMatch) {
       if (mode) return { ok: false, error: "mode 字段只能出现一次。" };
-      if (modeMatch[1] !== "liuyao") return { ok: false, error: `不支持的 mode：${modeMatch[1] ?? ""}` };
-      mode = "liuyao";
+      const value = modeMatch[1];
+      if (value !== "liuyao" && value !== "meihua") {
+        return { ok: false, error: `不支持的 mode：${value ?? ""}` };
+      }
+      mode = value;
+      continue;
+    }
+
+    const labelMatch = /^label\s*[:：](.*)$/.exec(row);
+    if (labelMatch) {
+      if (hasLabel) return { ok: false, error: "label 字段只能出现一次。" };
+      hasLabel = true;
+      label = (labelMatch[1] ?? "").trim();
       continue;
     }
 
     const noteMatch = /^(初爻|二爻|三爻|四爻|五爻|上爻)\s*[:：](.*)$/.exec(row);
-    const label = noteMatch?.[1];
-    if (!noteMatch || !label) return { ok: false, error: `无法识别的内容：${row}` };
-    const index = noteIndex(label, lines.length);
-    if (index < 0) return { ok: false, error: `该爻位标签不适用于此卦：${label}` };
-    if (seenNotes.has(index)) return { ok: false, error: `重复的爻位标注：${label}` };
+    const lineLabel = noteMatch?.[1];
+    if (!noteMatch || !lineLabel) return { ok: false, error: `无法识别的内容：${row}` };
+    const index = noteIndex(lineLabel, lines.length);
+    if (index < 0) return { ok: false, error: `该爻位标签不适用于此卦：${lineLabel}` };
+    if (seenNotes.has(index)) return { ok: false, error: `重复的爻位标注：${lineLabel}` };
     seenNotes.add(index);
     hasNoteRow = true;
     notes[index] = (noteMatch[2] ?? "").trim();
@@ -125,7 +193,122 @@ export function parseBlockSource(source: string): ParseBlockResult {
   if (hasNoteRow && mode !== "liuyao") {
     return { ok: false, error: "爻旁标注需要先添加 mode: liuyao。" };
   }
-  return { ok: true, block: { lines, ...(mode ? { mode } : {}), notes } };
+  return {
+    ok: true,
+    block: { lines, ...(mode ? { mode } : {}), ...(label ? { label } : {}), notes },
+  };
+}
+
+function parseLegacyGroupSource(rows: readonly string[]): ParseGroupResult {
+  const records: string[][] = [[]];
+  for (const row of rows) {
+    if (row.trim() === "---") records.push([]);
+    else records[records.length - 1]?.push(row);
+  }
+
+  const blocks: GuaBlock[] = [];
+  for (let index = 0; index < records.length; index += 1) {
+    const record = records[index] ?? [];
+    if (record.every((row) => row.trim() === "")) {
+      return { ok: false, error: `第 ${index + 1} 个卦为空，请检查 --- 分隔符。` };
+    }
+    const parsed = parseBlockSource(record.join("\n"));
+    if (!parsed.ok) return { ok: false, error: `第 ${index + 1} 个卦：${parsed.error}` };
+    blocks.push(parsed.block);
+  }
+  return { ok: true, blocks };
+}
+
+const ALLOWED_BLOCK_KEYS = new Set([
+  "lines", "mode", "label", "meta", "yao",
+  "初爻", "二爻", "三爻", "四爻", "五爻", "上爻",
+]);
+
+function parseYamlGroupSource(source: string): ParseGroupResult {
+  const raw = parseYamlGroup(source);
+  if (!raw) return { ok: false, error: "YAML 内容无法解析。" };
+
+  const blocks: GuaBlock[] = [];
+  for (let index = 0; index < raw.length; index += 1) {
+    const item = raw[index];
+    if (!item) continue;
+    for (const key of Object.keys(item)) {
+      if (!ALLOWED_BLOCK_KEYS.has(key)) {
+        return { ok: false, error: `第 ${index + 1} 个卦：无法识别的字段：${key}` };
+      }
+    }
+    const lines = typeof item.lines === "string" ? item.lines.trim() : "";
+    if (!isValidGuaLines(lines)) {
+      return { ok: false, error: `第 ${index + 1} 个卦：lines 必须是三位或六位 0/1 爻数据。` };
+    }
+
+    const modeText = item.mode === undefined ? undefined : String(item.mode).trim();
+    let mode: GuaMode | undefined;
+    if (modeText !== undefined) {
+      if (modeText !== "liuyao" && modeText !== "meihua") {
+        return { ok: false, error: `第 ${index + 1} 个卦：不支持的 mode：${modeText}` };
+      }
+      mode = modeText;
+    }
+
+    const label = typeof item.label === "string" && item.label.trim() !== ""
+      ? item.label.trim()
+      : undefined;
+
+    const notes = Array.from({ length: lines.length }, () => "");
+    for (const key of Object.keys(item)) {
+      const notePosition = noteIndex(key, lines.length);
+      if (notePosition >= 0 && typeof item[key] === "string") {
+        notes[notePosition] = (item[key] as string).trim();
+      }
+    }
+
+    let meta: GuaMeta | undefined;
+    if (item.meta !== undefined) {
+      if (typeof item.meta !== "object" || item.meta === null || Array.isArray(item.meta)) {
+        return { ok: false, error: `第 ${index + 1} 个卦：meta 格式无效。` };
+      }
+      const normalized = normalizeMeta(item.meta as Record<string, unknown>, lines.length);
+      if (!normalized) return { ok: false, error: `第 ${index + 1} 个卦：世/应爻位无效。` };
+      meta = normalized;
+    }
+
+    let lineAttrs: GuaLineAttr[] | undefined;
+    if (item.yao !== undefined) {
+      if (!Array.isArray(item.yao) || item.yao.length !== lines.length) {
+        return { ok: false, error: `第 ${index + 1} 个卦：yao 数量必须与爻数一致。` };
+      }
+      const attrs: GuaLineAttr[] = [];
+      for (const entry of item.yao) {
+        if (typeof entry !== "object" || entry === null) {
+          return { ok: false, error: `第 ${index + 1} 个卦：yao 项格式无效。` };
+        }
+        const normalized = normalizeLineAttr(entry as Record<string, unknown>);
+        if (!normalized) {
+          return { ok: false, error: `第 ${index + 1} 个卦：六亲/六神/地支不在词表内。` };
+        }
+        attrs.push(normalized);
+      }
+      lineAttrs = attrs;
+    }
+
+    blocks.push({
+      lines,
+      ...(mode ? { mode } : {}),
+      ...(label ? { label } : {}),
+      notes,
+      ...(meta ? { meta } : {}),
+      ...(lineAttrs ? { lineAttrs } : {}),
+    });
+  }
+  return { ok: true, blocks };
+}
+
+export function parseGroupSource(source: string): ParseGroupResult {
+  const rows = source.replace(/\r\n?/g, "\n").split("\n");
+  const first = rows.find((row) => row.trim() !== "")?.trim() ?? "";
+  if (first.startsWith("- ")) return parseYamlGroupSource(source);
+  return parseLegacyGroupSource(rows);
 }
 
 interface TextLine {
@@ -193,12 +376,12 @@ export function replaceBlockSource(
     return { ok: false, error: "卦象内容已在写入前发生变化，未覆盖新内容。" };
   }
 
-  const parsed = parseBlockSource(nextSource);
+  const parsed = parseGroupSource(nextSource);
   if (!parsed.ok) return { ok: false, error: parsed.error };
   const firstInnerRow = innerRows[0];
   if (!firstInnerRow) return { ok: false, error: "代码块内容为空。" };
   const eol = text.slice(openingRow.contentEnd, openingRow.end) || "\n";
-  const canonicalNext = serializeBlockSource(parsed.block).split("\n").join(eol);
+  const canonicalNext = serializeGroupSource(parsed.blocks).split("\n").join(eol);
   return {
     ok: true,
     text: `${text.slice(0, firstInnerRow.start)}${canonicalNext}${eol}${text.slice(closingRow.start)}`,

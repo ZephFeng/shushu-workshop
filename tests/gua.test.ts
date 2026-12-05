@@ -122,11 +122,11 @@ describe("名称查询", () => {
     expect(searchGua("天泽履")[0]?.name).toBe("履" === "履" ? "天泽履" : "");
   });
 
-  it("乾等重名同时返回三爻卦和六爻卦", () => {
+  it("乾等重名同时返回三爻卦和六十四卦", () => {
     const matches = searchGua("乾");
     expect(matches).toHaveLength(2);
     expect(new Set(matches.map((gua) => gua.kind))).toEqual(new Set(["trigram", "hexagram"]));
-    expect(suggestGua("乾").slice(0, 2).map((gua) => kindName(gua.kind))).toEqual(["三爻卦", "六爻卦"]);
+    expect(suggestGua("乾").slice(0, 2).map((gua) => kindName(gua.kind))).toEqual(["三爻卦", "六十四卦"]);
   });
 
   it("所有简称都能找回原卦，非法输入没有结果", () => {

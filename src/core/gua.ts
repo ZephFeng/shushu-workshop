@@ -218,7 +218,7 @@ export function lineName(index: number, length: number): string {
 }
 
 export function kindName(kind: GuaKind): string {
-  return kind === "trigram" ? "三爻卦" : "六爻卦";
+  return kind === "trigram" ? "三爻卦" : "六十四卦";
 }
 
 /** Exact full-name/short-name lookup. Ambiguous names intentionally return both gua. */

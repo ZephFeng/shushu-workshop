@@ -67,13 +67,12 @@
   justify-content: flex-end;
 }
 
-.markdown-preview-section div:has(> .yigua-codeblock),
-.cm-embed-block:has(.yigua-codeblock) {
-  display: inline-block;
-  vertical-align: top;
-  width: auto;
-  max-width: 100%;
-  margin: 0;
+.yigua-group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 0.7rem;
+  width: 100%;
 }
 
 .yigua-codeblock {
@@ -96,8 +95,36 @@
   transition: border-color 120ms ease, box-shadow 120ms ease;
 }
 
-.yigua-gua-card.has-notes {
-  width: 24rem;
+.yigua-gua-card.mode-liuyao {
+  width: 22rem;
+}
+
+.yigua-sides {
+  display: grid;
+  gap: 0.4rem;
+}
+
+.yigua-side {
+  display: flex;
+  align-items: stretch;
+  gap: 0.35rem;
+}
+
+.yigua-side-label {
+  flex: 0 0 1.2rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  writing-mode: vertical-rl;
+  color: var(--text-muted);
+  font-size: var(--font-ui-small);
+  letter-spacing: 0.1em;
+}
+
+.yigua-side-lines {
+  display: grid;
+  flex: 1 1 auto;
+  gap: 0.35rem;
 }
 
 .yigua-preview .yigua-gua-card {
@@ -145,8 +172,7 @@
 
 .yigua-gua-symbol,
 .yigua-gua-palace,
-.yigua-mode-badge,
-.yigua-trigram-meta {
+.yigua-mode-badge {
   color: var(--text-muted);
   font-size: var(--font-ui-small);
 }
@@ -155,10 +181,6 @@
   padding: 0.05rem 0.35rem;
   border: 1px solid var(--background-modifier-border);
   border-radius: var(--radius-s);
-}
-
-.yigua-trigram-meta {
-  margin-bottom: 0.65rem;
 }
 
 .yigua-gua-body {
@@ -172,12 +194,6 @@
   align-items: center;
   gap: 0.55rem;
   min-height: 1.75rem;
-}
-
-.yigua-yao-label {
-  flex: 0 0 2.7em;
-  color: var(--text-muted);
-  font-size: var(--font-ui-smaller);
 }
 
 .yigua-line {
@@ -244,34 +260,180 @@
   box-shadow: none;
 }
 
-.yigua-selection-hint {
-  margin-top: 0.65rem;
-  color: var(--interactive-accent);
-  font-size: var(--font-ui-small);
-}
-
 .yigua-gua-footer {
   display: flex;
   justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 0.35rem;
   margin-top: 0.45rem;
 }
 
-.yigua-enable-liuyao {
-  padding: 0.15rem 0.35rem;
+.yigua-action-button {
+  padding: 0.15rem 0.4rem;
   color: var(--text-faint);
   font-size: var(--font-ui-smaller);
   background: transparent;
-  border: 0;
+  border: 1px solid var(--background-modifier-border);
+  border-radius: var(--radius-s);
   box-shadow: none;
 }
 
-.yigua-enable-liuyao:hover {
+.yigua-action-button:hover {
   color: var(--interactive-accent);
+  border-color: var(--interactive-accent);
+}
+
+.yigua-action-button.is-danger:hover {
+  color: var(--text-error);
+  border-color: var(--text-error);
+}
+
+.yigua-ly-head,
+.yigua-ly-row {
+  display: grid;
+  grid-template-columns: 3rem 3rem 2.2rem 6rem 1fr;
+  gap: 0.35rem;
+  align-items: center;
+}
+
+.yigua-ly-head {
+  padding-bottom: 0.25rem;
+  margin-bottom: 0.35rem;
+  color: var(--text-faint);
+  font-size: var(--font-ui-smaller);
+  border-bottom: 1px solid var(--background-modifier-border);
+}
+
+.yigua-ly-th {
+  text-align: center;
+}
+
+.yigua-ly-body {
+  display: grid;
+  gap: 0.3rem;
+}
+
+.yigua-ly-row {
+  min-height: 1.75rem;
+}
+
+.yigua-ly-liushen,
+.yigua-ly-liuqin,
+.yigua-ly-shiying {
+  color: var(--text-muted);
+  font-size: var(--font-ui-smaller);
+  text-align: center;
+}
+
+.yigua-ly-shiying {
+  color: var(--interactive-accent);
+  font-weight: var(--font-semibold);
+}
+
+.yigua-ly-row .yigua-line {
+  flex: none;
+  width: 100%;
+}
+
+.yigua-line-button.is-dong {
+  border-color: var(--interactive-accent);
+}
+
+.yigua-group-header {
+  display: flex;
+  justify-content: flex-end;
+  margin-bottom: 0.35rem;
+}
+
+.yigua-group-add-button {
+  padding: 0.4rem 0.8rem;
+  color: var(--text-faint);
+  background: transparent;
+  border: 1px dashed var(--background-modifier-border);
+  border-radius: var(--radius-m);
+  box-shadow: none;
+}
+
+.yigua-group-add-button:hover {
+  color: var(--interactive-accent);
+  border-color: var(--interactive-accent);
+}
+
+.yigua-panel-body {
+  display: grid;
+  gap: 0.6rem;
+}
+
+.yigua-panel-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.yigua-panel-row > span:first-child {
+  flex: 0 0 3rem;
+  color: var(--text-muted);
+  font-size: var(--font-ui-small);
+}
+
+.yigua-panel-buttons {
+  display: flex;
+  gap: 0.35rem;
+}
+
+.yigua-action-button.is-active {
+  color: var(--interactive-accent);
+  border-color: var(--interactive-accent);
+}
+
+.yigua-panel-input {
+  flex: 1 1 auto;
+  min-width: 12rem;
+}
+
+.yigua-panel-select {
+  flex: 0 0 auto;
+}
+
+.yigua-panel-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.2rem;
+}
+
+.yigua-panel-line {
+  display: grid;
+  grid-template-columns: 2.5rem 1fr 1fr auto;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.3rem 0;
+  border-top: 1px solid var(--background-modifier-border);
+}
+
+.yigua-panel-line-head {
+  color: var(--text-faint);
+  font-size: var(--font-ui-smaller);
+  border-top: none;
+}
+
+.yigua-panel-line-name {
+  flex: 0 0 2.5rem;
+  color: var(--text-muted);
+  font-size: var(--font-ui-small);
+}
+
+.yigua-gua-label {
+  margin-top: 0.6rem;
+  color: var(--text-muted);
+  font-size: var(--font-ui-small);
+  text-align: center;
 }
 
 .yigua-title-button:focus-visible,
 .yigua-line-button:focus-visible,
-.yigua-enable-liuyao:focus-visible,
+.yigua-action-button:focus-visible,
+.yigua-group-add-button:focus-visible,
 .yigua-candidate:focus-visible {
   outline: 2px solid var(--interactive-accent);
   outline-offset: 2px;
