@@ -66,15 +66,25 @@ function normalizeLineAttr(raw) {
     ...nayin ? { nayin } : {}
   };
 }
+function parseIndexList(value, lineCount) {
+  if (value === void 0) return [];
+  const parts = Array.isArray(value) ? value : String(value).split(",");
+  const result = [];
+  for (const part of parts) {
+    const n = Number(String(part).trim());
+    if (!Number.isInteger(n) || n < 0 || n >= lineCount) return null;
+    if (!result.includes(n)) result.push(n);
+  }
+  return result.sort((a, b) => a - b);
+}
 function normalizeMeta(raw, lineCount) {
   const record = raw;
-  const shi = record.shi === void 0 ? void 0 : Number(record.shi);
-  const ying = record.ying === void 0 ? void 0 : Number(record.ying);
-  if (shi !== void 0 && (!Number.isInteger(shi) || shi < 0 || shi >= lineCount)) return null;
-  if (ying !== void 0 && (!Number.isInteger(ying) || ying < 0 || ying >= lineCount)) return null;
+  const shi = parseIndexList(record.shi, lineCount);
+  const ying = parseIndexList(record.ying, lineCount);
+  if (shi === null || ying === null) return null;
   return {
-    ...shi !== void 0 ? { shi } : {},
-    ...ying !== void 0 ? { ying } : {}
+    ...shi.length > 0 ? { shi } : {},
+    ...ying.length > 0 ? { ying } : {}
   };
 }
 function hasLineAttr(attr) {
@@ -260,6 +270,16 @@ function toggleGuaLine(lines, index) {
   const next = lines[index] === "1" ? "0" : "1";
   return `${lines.slice(0, index)}${next}${lines.slice(index + 1)}`;
 }
+function bianguaLines(lines, moving) {
+  if (!isValidGuaLines(lines)) throw new Error("\u723B\u6570\u636E\u5FC5\u987B\u662F\u4E09\u4F4D\u6216\u516D\u4F4D\u9634\u9633\u6570\u636E\u3002");
+  let next = lines;
+  for (const index of moving) next = toggleGuaLine(next, index);
+  return next;
+}
+function huguaLines(lines) {
+  if (!/^[01]{6}$/.test(lines)) throw new Error("\u4E92\u5366\u9700\u8981\u516D\u5341\u56DB\u5366\uFF08\u516D\u4F4D\u723B\u6570\u636E\uFF09\u3002");
+  return lines.slice(1, 4) + lines.slice(2, 5);
+}
 function lineName(index, length) {
   if (!Number.isInteger(index) || !Number.isInteger(length) || index < 0 || index >= length) {
     throw new RangeError("\u65E0\u6548\u7684\u723B\u4F4D\u3002");
@@ -431,8 +451,8 @@ function quote(value) {
 }
 function metaEntries(meta) {
   const entries = [];
-  if (meta.shi !== void 0) entries.push(["shi", String(meta.shi)]);
-  if (meta.ying !== void 0) entries.push(["ying", String(meta.ying)]);
+  if (meta.shi && meta.shi.length > 0) entries.push(["shi", meta.shi.join(",")]);
+  if (meta.ying && meta.ying.length > 0) entries.push(["ying", meta.ying.join(",")]);
   return entries;
 }
 function yaoEntries(attr) {
@@ -495,6 +515,17 @@ function setGuaMode(block, mode) {
   const next = { ...block };
   if (mode) next.mode = mode;
   else delete next.mode;
+  if (mode === "meihua" && block.lineAttrs) {
+    const firstDong = block.lineAttrs.findIndex((attr) => attr.dong === true);
+    next.lineAttrs = block.lineAttrs.map((attr, index) => {
+      if (attr.dong === true && index !== firstDong) {
+        const cleaned = { ...attr };
+        delete cleaned.dong;
+        return cleaned;
+      }
+      return attr;
+    });
+  }
   return next;
 }
 function setBlockMeta(block, meta) {
@@ -520,6 +551,49 @@ function setBlockLineAttr(block, index, attr) {
   );
   lineAttrs[index] = normalized;
   return { ...block, lineAttrs, notes: [...block.notes] };
+}
+function toggleDong(block, index) {
+  if (!Number.isInteger(index) || index < 0 || index >= block.lines.length) {
+    throw new RangeError("\u65E0\u6548\u7684\u723B\u4F4D\u3002");
+  }
+  const wasDong = block.lineAttrs?.[index]?.dong === true;
+  const lineAttrs = Array.from({ length: block.lines.length }, (_, lineIndex) => {
+    const next = { ...block.lineAttrs?.[lineIndex] ?? {} };
+    if (block.mode === "meihua") {
+      if (lineIndex === index && !wasDong) next.dong = true;
+      else delete next.dong;
+    } else if (lineIndex === index) {
+      if (wasDong) delete next.dong;
+      else next.dong = true;
+    }
+    return next;
+  });
+  return { ...block, lineAttrs, notes: [...block.notes] };
+}
+function cycleShiYing(block, index) {
+  if (!Number.isInteger(index) || index < 0 || index >= block.lines.length) {
+    throw new RangeError("\u65E0\u6548\u7684\u723B\u4F4D\u3002");
+  }
+  const shi = [...block.meta?.shi ?? []];
+  const ying = [...block.meta?.ying ?? []];
+  const isShi = shi.includes(index);
+  const isYing = ying.includes(index);
+  let nextShi = shi;
+  let nextYing = ying;
+  if (isShi) {
+    nextShi = shi.filter((i) => i !== index);
+    if (!nextYing.includes(index)) nextYing = [...nextYing, index];
+  } else if (isYing) {
+    nextYing = ying.filter((i) => i !== index);
+  } else {
+    if (!nextShi.includes(index)) nextShi = [...nextShi, index];
+  }
+  nextShi.sort((a, b) => a - b);
+  nextYing.sort((a, b) => a - b);
+  const meta = {};
+  if (nextShi.length > 0) meta.shi = nextShi;
+  if (nextYing.length > 0) meta.ying = nextYing;
+  return Object.keys(meta).length > 0 ? setBlockMeta(block, meta) : setBlockMeta(block, void 0);
 }
 function setBlockNote(block, index, text2) {
   if (block.mode !== "liuyao") throw new Error("\u8BF7\u5148\u5F00\u542F\u516D\u723B\u624B\u5DE5\u6807\u6CE8\u3002");
@@ -850,8 +924,39 @@ function meihuaYongSide(block) {
   if (moving < 0) return null;
   return moving < 3 ? "lower" : "upper";
 }
+var DERIVED_LABELS = /* @__PURE__ */ new Set(["\u4E92\u5366", "\u53D8\u5366"]);
+function deriveCard(lines, mode, label) {
+  return { ...setGuaMode(createGuaBlock(lines), mode), label };
+}
+function deriveGroupBlock(group, index) {
+  const base = group[index];
+  if (!base) throw new RangeError("\u65E0\u6548\u7684\u5366\u8C61\u5E8F\u53F7\u3002");
+  if (base.lines.length !== 6) throw new Error("\u4EC5\u516D\u5341\u56DB\u5366\u53EF\u4EE5\u6D3E\u751F\u4E92\u5366/\u53D8\u5366\u3002");
+  const mode = base.mode;
+  if (mode !== "meihua" && mode !== "liuyao") throw new Error("\u8BF7\u5148\u5207\u6362\u4E3A\u6885\u82B1\u6216\u516D\u723B\u6A21\u5F0F\u3002");
+  const moving = [];
+  base.lineAttrs?.forEach((attr, lineIndex) => {
+    if (attr.dong === true) moving.push(lineIndex);
+  });
+  if (mode === "meihua") moving.splice(1);
+  const derived = [];
+  if (mode === "meihua") derived.push(deriveCard(huguaLines(base.lines), mode, "\u4E92\u5366"));
+  if (mode === "liuyao" && moving.length === 0) {
+    throw new Error("\u8BF7\u5148\u5728\u5C5E\u6027\u4E2D\u6807\u8BB0\u52A8\u723B\uFF0C\u518D\u6D3E\u751F\u53D8\u5366\u3002");
+  }
+  if (moving.length > 0) derived.push(deriveCard(bianguaLines(base.lines, moving), mode, "\u53D8\u5366"));
+  let end = index + 1;
+  while (end < group.length) {
+    const label = group[end]?.label;
+    if (!label || !DERIVED_LABELS.has(label)) break;
+    end += 1;
+  }
+  const baseWithLabel = base.label ? base : { ...base, label: "\u672C\u5366" };
+  return [...group.slice(0, index), baseWithLabel, ...derived, ...group.slice(end)];
+}
 
 // src/ui/gua-renderer.ts
+var import_obsidian = require("obsidian");
 function appendEl(parent, tag, className, text2) {
   const element = parent.ownerDocument.createElement(tag);
   if (className) element.className = className;
@@ -867,6 +972,19 @@ function appendLineGraphic(parent, yang) {
   appendEl(parent, "span", "yigua-segment yigua-segment-yin");
   appendEl(parent, "span", "yigua-segment yigua-segment-yin");
 }
+function appendTextPicker(parent, values, current, onPick) {
+  const btn = appendEl(parent, "button", `yigua-ly-picker${current ? "" : " is-empty"}`, current ?? "\u2014");
+  btn.type = "button";
+  btn.addEventListener("click", (event) => {
+    const menu = new import_obsidian.Menu();
+    for (const value of values) {
+      menu.addItem((item) => item.setTitle(value).onClick(() => onPick(value)));
+    }
+    menu.addSeparator();
+    menu.addItem((item) => item.setTitle("\u6E05\u7A7A").onClick(() => onPick(void 0)));
+    menu.showAtMouseEvent(event);
+  });
+}
 function appendLineButton(parent, options, index, yang, wuxing) {
   const selected = options.selectedLine === index;
   const line = appendEl(parent, "button", `yigua-line yigua-line-button ${yang ? "is-yang" : "is-yin"}${wuxing ? ` wuxing-${wuxing}` : ""}`);
@@ -874,13 +992,11 @@ function appendLineButton(parent, options, index, yang, wuxing) {
   line.disabled = options.pending === true;
   line.classList.toggle("is-line-selected", selected);
   line.setAttribute("aria-pressed", String(selected));
-  const action = selected ? `\u5DF2\u9009\u4E2D\uFF0C\u518D\u6B21\u70B9\u51FB\u53D8\u4E3A${yang ? "\u9634\u723B" : "\u9633\u723B"}` : "\u70B9\u51FB\u9009\u4E2D";
-  line.setAttribute("aria-label", `${lineName(index, options.block.lines.length)}\uFF0C${yang ? "\u9633\u723B" : "\u9634\u723B"}\uFF0C${action}`);
   if (options.block.lineAttrs?.[index]?.dong) line.classList.add("is-dong");
   appendLineGraphic(line, yang);
-  line.addEventListener("click", () => options.onLineClick?.(index));
+  line.addEventListener("click", (event) => options.onLineClick?.(index, event.shiftKey));
 }
-function renderPlainRow(parent, options, index, wuxing) {
+function renderPlainRow(parent, options, index, wuxing, dongMark) {
   const { block } = options;
   const yang = block.lines[index] === "1";
   const row = appendEl(parent, "div", "yigua-yao-row");
@@ -888,9 +1004,9 @@ function renderPlainRow(parent, options, index, wuxing) {
     appendLineButton(row, options, index, yang, wuxing);
   } else {
     const line = appendEl(row, "div", `yigua-line ${yang ? "is-yang" : "is-yin"}${wuxing ? ` wuxing-${wuxing}` : ""}`);
-    line.setAttribute("aria-label", `${lineName(index, block.lines.length)}\uFF0C${yang ? "\u9633\u723B" : "\u9634\u723B"}`);
     appendLineGraphic(line, yang);
   }
+  if (dongMark) appendEl(row, "span", "yigua-dong-mark", dongMark);
 }
 function renderPlainBody(container, options) {
   const { block } = options;
@@ -908,6 +1024,8 @@ function renderMeihuaBody(container, options) {
     return;
   }
   const yongSide = meihuaYongSide(block);
+  const firstDong = (block.lineAttrs ?? []).findIndex((attr) => attr.dong === true);
+  const dongMark = (index) => index === firstDong ? block.lines[index] === "1" ? "O" : "X" : void 0;
   const sides = appendEl(container, "div", "yigua-sides");
   const upper = appendEl(sides, "div", "yigua-side is-upper");
   appendEl(
@@ -917,7 +1035,7 @@ function renderMeihuaBody(container, options) {
     yongSide === "upper" ? "\u7528\u5366" : yongSide === "lower" ? "\u4F53\u5366" : ""
   );
   const upperLines = appendEl(upper, "div", "yigua-side-lines");
-  for (let index = 5; index >= 3; index -= 1) renderPlainRow(upperLines, options, index, gua.upper.wuxing);
+  for (let index = 5; index >= 3; index -= 1) renderPlainRow(upperLines, options, index, gua.upper.wuxing, dongMark(index));
   const lower = appendEl(sides, "div", "yigua-side is-lower");
   appendEl(
     lower,
@@ -926,42 +1044,72 @@ function renderMeihuaBody(container, options) {
     yongSide === "lower" ? "\u7528\u5366" : yongSide === "upper" ? "\u4F53\u5366" : ""
   );
   const lowerLines = appendEl(lower, "div", "yigua-side-lines");
-  for (let index = 2; index >= 0; index -= 1) renderPlainRow(lowerLines, options, index, gua.lower.wuxing);
+  for (let index = 2; index >= 0; index -= 1) renderPlainRow(lowerLines, options, index, gua.lower.wuxing, dongMark(index));
 }
 function renderLiuyaoBody(container, options) {
   const { block } = options;
-  const head = appendEl(container, "div", "yigua-ly-head");
-  for (const title of ["\u516D\u795E", "\u516D\u4EB2", "\u723B\u753B", "", "\u4E16\u5E94"]) {
-    appendEl(head, "span", "yigua-ly-th", title);
-  }
+  const editing = options.interactive === true && options.onLineAttr !== void 0;
+  const head = appendEl(container, "div", editing ? "yigua-ly-head is-editing" : "yigua-ly-head");
+  const titles = editing ? ["\u516D\u795E", "\u516D\u4EB2", "\u7EB3\u7532", "\u723B\u753B", "\u52A8", "\u4E16\u5E94"] : ["\u516D\u795E", "\u516D\u4EB2", "\u723B\u753B", "", "\u4E16\u5E94"];
+  for (const title of titles) appendEl(head, "span", "yigua-ly-th", title);
   const body = appendEl(container, "div", "yigua-ly-body");
   for (let index = block.lines.length - 1; index >= 0; index -= 1) {
     const yang = block.lines[index] === "1";
     const attr = block.lineAttrs?.[index];
-    const row = appendEl(body, "div", "yigua-ly-row");
-    appendEl(row, "span", "yigua-ly-liushen", attr?.liushen ?? "");
-    appendEl(row, "span", "yigua-ly-nayin", formatLiuqinNayin(attr ?? {}));
-    if (options.interactive && options.onLineClick) {
-      appendLineButton(row, options, index, yang);
-    } else {
-      const line = appendEl(row, "div", `yigua-line ${yang ? "is-yang" : "is-yin"}${attr?.dong ? " is-dong" : ""}`);
-      line.setAttribute("aria-label", `${lineName(index, block.lines.length)}\uFF0C${yang ? "\u9633\u723B" : "\u9634\u723B"}`);
-      appendLineGraphic(line, yang);
-    }
     const dongMark = attr?.dong === true ? yang ? "O" : "X" : "";
-    appendEl(row, "span", "yigua-ly-dong", dongMark);
-    const shiYing = block.meta?.shi === index ? "\u4E16" : block.meta?.ying === index ? "\u5E94" : "";
-    appendEl(row, "span", "yigua-ly-shiying", shiYing);
+    const row = appendEl(body, "div", editing ? "yigua-ly-row is-editing" : "yigua-ly-row");
+    if (editing) {
+      appendTextPicker(row, LIU_SHEN, attr?.liushen, (liushen) => options.onLineAttr?.(index, { liushen }));
+      appendTextPicker(row, LIU_QIN, attr?.liuqin, (liuqin) => options.onLineAttr?.(index, { liuqin }));
+      const nayin = appendEl(row, "input", "yigua-ly-nayin-input");
+      nayin.type = "text";
+      nayin.value = attr?.nayin ?? "";
+      nayin.placeholder = "\u7EB3\u7532";
+      nayin.addEventListener("change", () => options.onLineAttr?.(index, { nayin: nayin.value.trim() || void 0 }));
+      appendLineButton(row, options, index, yang);
+      appendEl(row, "span", "yigua-ly-dong", dongMark);
+      const isShi = block.meta?.shi?.includes(index) === true;
+      const isYing = block.meta?.ying?.includes(index) === true;
+      const label = isShi ? "\u4E16" : isYing ? "\u5E94" : "";
+      const btn = appendEl(row, "button", `yigua-shiying-btn${isShi || isYing ? " is-active" : ""}`, label);
+      btn.type = "button";
+      btn.addEventListener("click", () => options.onShiYing?.(index));
+    } else {
+      appendEl(row, "span", "yigua-ly-liushen", attr?.liushen ?? "");
+      appendEl(row, "span", "yigua-ly-nayin", formatLiuqinNayin(attr ?? {}));
+      const line = appendEl(row, "div", `yigua-line ${yang ? "is-yang" : "is-yin"}${attr?.dong ? " is-dong" : ""}`);
+      appendLineGraphic(line, yang);
+      appendEl(row, "span", "yigua-ly-dong", dongMark);
+      const isShi = block.meta?.shi?.includes(index) === true;
+      const isYing = block.meta?.ying?.includes(index) === true;
+      const shiYing = isShi && isYing ? "\u4E16\u5E94" : isShi ? "\u4E16" : isYing ? "\u5E94" : "";
+      appendEl(row, "span", "yigua-ly-shiying", shiYing);
+    }
   }
 }
 function renderFooter(container, options) {
   if (!options.interactive) return;
+  const { block } = options;
   const footer = appendEl(container, "div", "yigua-gua-footer");
-  if (options.onOpenPanel) {
-    const panel = appendEl(footer, "button", "yigua-action-button", "\u5C5E\u6027");
-    panel.type = "button";
-    panel.disabled = options.pending === true;
-    panel.addEventListener("click", options.onOpenPanel);
+  if (options.onModeChange) {
+    const select = appendEl(footer, "select", "yigua-mode-select");
+    const modes = [["", "\u666E\u901A"], ["meihua", "\u6885\u82B1"], ["liuyao", "\u516D\u723B"]];
+    for (const [value, text2] of modes) {
+      const option = appendEl(select, "option", void 0, text2);
+      option.value = value;
+      if ((block.mode ?? "") === value) option.selected = true;
+    }
+    select.addEventListener("change", () => {
+      const value = select.value;
+      options.onModeChange?.(value === "" ? void 0 : value);
+    });
+  }
+  const canDerive = (block.mode === "meihua" || block.mode === "liuyao") && block.lines.length === 6;
+  if (options.onDerive && canDerive) {
+    const derive = appendEl(footer, "button", "yigua-action-button", "\u6D3E\u751F");
+    derive.type = "button";
+    derive.disabled = options.pending === true;
+    derive.addEventListener("click", options.onDerive);
   }
   if (options.onRemove) {
     const remove = appendEl(footer, "button", "yigua-action-button is-danger", "\u5220\u9664");
@@ -977,6 +1125,7 @@ function renderGua(container, options) {
   container.classList.add("yigua-gua-card");
   container.classList.toggle("mode-liuyao", block.mode === "liuyao");
   container.classList.toggle("mode-meihua", block.mode === "meihua");
+  container.classList.toggle("is-interactive", options.interactive === true);
   container.classList.toggle("is-selected", options.selectedGua === true);
   container.classList.toggle("is-pending", options.pending === true);
   container.setAttribute("aria-busy", String(options.pending === true));
@@ -989,7 +1138,6 @@ function renderGua(container, options) {
     const title = appendEl(header, "button", "yigua-gua-title yigua-title-button", gua.name);
     title.type = "button";
     title.disabled = options.pending === true;
-    title.setAttribute("aria-label", `${gua.name}\uFF0C\u70B9\u51FB\u9009\u4E2D\u6B64\u5366`);
     title.addEventListener("click", options.onSelectGua);
   } else {
     appendEl(header, "div", "yigua-gua-title", gua.name);
@@ -1011,8 +1159,8 @@ function renderGua(container, options) {
     renderPlainBody(container, options);
   }
   renderFooter(container, options);
-  if (block.label) {
-    appendEl(container, "div", "yigua-gua-label", block.label);
+  if (block.label || block.mode === "meihua" || block.mode === "liuyao") {
+    appendEl(container, "div", "yigua-gua-label", block.label ?? "");
   }
 }
 
@@ -1025,9 +1173,12 @@ function buildCardOptions(block, index, options) {
     selectedLine: options.selectedBlock === index ? options.selectedLine : null,
     pending: options.pending === true || options.pendingBlock === index,
     onSelectGua: options.onSelectBlock ? () => options.onSelectBlock?.(index) : void 0,
-    onLineClick: options.onLineClick ? (lineIndex) => options.onLineClick?.(index, lineIndex) : void 0,
+    onLineClick: options.onLineClick ? (lineIndex, shiftKey) => options.onLineClick?.(index, lineIndex, shiftKey) : void 0,
     onNoteChange: options.onNoteChange ? (lineIndex, text2) => options.onNoteChange?.(index, lineIndex, text2) : void 0,
-    onOpenPanel: options.onOpenPanel ? () => options.onOpenPanel?.(index) : void 0,
+    onLineAttr: options.onLineAttr ? (lineIndex, patch) => options.onLineAttr?.(index, lineIndex, patch) : void 0,
+    onShiYing: options.onShiYing ? (lineIndex) => options.onShiYing?.(index, lineIndex) : void 0,
+    onModeChange: options.onModeChange ? (mode) => options.onModeChange?.(index, mode) : void 0,
+    onDerive: options.onDeriveBlock ? () => options.onDeriveBlock?.(index) : void 0,
     onRemove: options.onRemoveBlock ? () => options.onRemoveBlock?.(index) : void 0
   };
 }
@@ -1050,196 +1201,6 @@ function renderGuaGroup(container, group, options) {
     renderGua(card, buildCardOptions(block, index, options));
   });
 }
-
-// src/app/panel.ts
-var import_obsidian = require("obsidian");
-var MODES = [
-  [void 0, "\u666E\u901A"],
-  ["liuyao", "\u516D\u723B"],
-  ["meihua", "\u6885\u82B1"]
-];
-function createSelect(parent, options, value) {
-  const select = parent.createEl("select", { cls: "yigua-panel-select" });
-  const none = select.createEl("option", { value: "", text: "\u65E0" });
-  none.selected = value === void 0;
-  for (const option of options) {
-    const element = select.createEl("option", { value: option, text: option });
-    if (value === option) element.selected = true;
-  }
-  return select;
-}
-function createLineSelect(parent, label, lineCount, value) {
-  const select = parent.createEl("select", { cls: "yigua-panel-select" });
-  const none = select.createEl("option", { value: "", text: `${label}\xB7\u65E0` });
-  none.selected = value === void 0;
-  for (let index = 0; index < lineCount; index += 1) {
-    const element = select.createEl("option", {
-      value: String(index),
-      text: `${label}\xB7${lineName(index, lineCount)}`
-    });
-    if (value === index) element.selected = true;
-  }
-  return select;
-}
-var GuaPanelModal = class extends import_obsidian.Modal {
-  constructor(app, block, onApply) {
-    super(app);
-    this.onApply = onApply;
-    this.draft = block;
-  }
-  onOpen() {
-    this.titleEl.setText("\u5366\u8C61\u5C5E\u6027");
-    this.contentEl.addClass("yigua-panel-modal");
-    this.body = this.contentEl.createDiv({ cls: "yigua-panel-body" });
-    this.renderBody();
-    const footer = this.contentEl.createDiv({ cls: "yigua-confirm-buttons" });
-    const cancel = footer.createEl("button", { text: "\u53D6\u6D88" });
-    cancel.type = "button";
-    cancel.addEventListener("click", () => this.close());
-    const apply = footer.createEl("button", { text: "\u5E94\u7528", cls: "mod-cta" });
-    apply.type = "button";
-    apply.addEventListener("click", () => {
-      this.onApply(this.draft);
-      this.close();
-    });
-  }
-  onClose() {
-    this.contentEl.empty();
-  }
-  updateMeta(patch) {
-    const current = this.draft.meta ?? {};
-    const merged = { ...current, ...patch };
-    for (const key of Object.keys(merged)) {
-      if (merged[key] === void 0) delete merged[key];
-    }
-    try {
-      this.draft = setBlockMeta(this.draft, merged);
-    } catch (error) {
-      new import_obsidian.Notice(error instanceof Error ? error.message : String(error));
-    }
-  }
-  updateLineAttr(index, patch) {
-    const current = this.draft.lineAttrs?.[index] ?? {};
-    const merged = { ...current, ...patch };
-    for (const key of Object.keys(merged)) {
-      if (merged[key] === void 0) delete merged[key];
-    }
-    try {
-      this.draft = setBlockLineAttr(this.draft, index, merged);
-    } catch (error) {
-      new import_obsidian.Notice(error instanceof Error ? error.message : String(error));
-    }
-  }
-  setMeihuaDong(index) {
-    const lineAttrs = Array.from({ length: this.draft.lines.length }, (_, lineIndex) => {
-      const current = this.draft.lineAttrs?.[lineIndex] ?? {};
-      const next = { ...current };
-      if (lineIndex === index) next.dong = true;
-      else delete next.dong;
-      return next;
-    });
-    this.draft = { ...this.draft, lineAttrs, notes: [...this.draft.notes] };
-  }
-  renderLabelRow() {
-    const labelRow = this.body.createDiv({ cls: "yigua-panel-row" });
-    labelRow.createSpan({ text: "\u8BF4\u660E" });
-    const labelInput = labelRow.createEl("input", { cls: "yigua-panel-input" });
-    labelInput.type = "text";
-    labelInput.value = this.draft.label ?? "";
-    labelInput.addEventListener("change", () => {
-      const value = labelInput.value.trim();
-      const next = { ...this.draft };
-      if (value) next.label = value;
-      else delete next.label;
-      this.draft = next;
-    });
-  }
-  renderLiuyaoFields() {
-    const lineCount = this.draft.lines.length;
-    const shiYingRow = this.body.createDiv({ cls: "yigua-panel-row" });
-    shiYingRow.createSpan({ text: "\u4E16\u5E94" });
-    const shi = createLineSelect(shiYingRow, "\u4E16", lineCount, this.draft.meta?.shi);
-    shi.addEventListener("change", () => {
-      this.updateMeta({ shi: shi.value === "" ? void 0 : Number(shi.value) });
-    });
-    const ying = createLineSelect(shiYingRow, "\u5E94", lineCount, this.draft.meta?.ying);
-    ying.addEventListener("change", () => {
-      this.updateMeta({ ying: ying.value === "" ? void 0 : Number(ying.value) });
-    });
-    const head = this.body.createDiv({ cls: "yigua-panel-line yigua-panel-line-head" });
-    head.createSpan({ cls: "yigua-panel-line-name" });
-    head.createSpan({ text: "\u516D\u4EB2" });
-    head.createSpan({ text: "\u7EB3\u7532" });
-    head.createSpan({ text: "\u516D\u795E" });
-    head.createSpan({ text: "\u52A8" });
-    for (let index = lineCount - 1; index >= 0; index -= 1) {
-      const attr = this.draft.lineAttrs?.[index];
-      const row = this.body.createDiv({ cls: "yigua-panel-line" });
-      row.createSpan({ cls: "yigua-panel-line-name", text: lineName(index, lineCount) });
-      const liuqin = createSelect(row, LIU_QIN, attr?.liuqin);
-      liuqin.addEventListener("change", () => {
-        this.updateLineAttr(index, { liuqin: liuqin.value || void 0 });
-      });
-      const nayin = row.createEl("input", { cls: "yigua-panel-nayin" });
-      nayin.type = "text";
-      nayin.value = attr?.nayin ?? "";
-      nayin.placeholder = "\u7532\u5B50\u6C34";
-      nayin.addEventListener("change", () => {
-        this.updateLineAttr(index, { nayin: nayin.value.trim() || void 0 });
-      });
-      const liushen = createSelect(row, LIU_SHEN, attr?.liushen);
-      liushen.addEventListener("change", () => {
-        this.updateLineAttr(index, { liushen: liushen.value || void 0 });
-      });
-      const dongLabel = row.createEl("label", { cls: "yigua-panel-check", text: "\u52A8" });
-      const dong = dongLabel.createEl("input", { type: "checkbox" });
-      dong.checked = attr?.dong === true;
-      dong.addEventListener("change", () => {
-        this.updateLineAttr(index, { dong: dong.checked ? true : void 0 });
-      });
-    }
-  }
-  renderMeihuaFields() {
-    const row = this.body.createDiv({ cls: "yigua-panel-row" });
-    row.createSpan({ text: "\u52A8\u723B" });
-    const group = row.createDiv({ cls: "yigua-panel-buttons" });
-    for (let index = this.draft.lines.length - 1; index >= 0; index -= 1) {
-      const label = group.createEl("label", {
-        cls: "yigua-panel-check",
-        text: lineName(index, this.draft.lines.length)
-      });
-      const radio = label.createEl("input", {
-        type: "radio",
-        attr: { name: "yigua-meihua-dong" }
-      });
-      radio.checked = this.draft.lineAttrs?.[index]?.dong === true;
-      radio.addEventListener("change", () => this.setMeihuaDong(index));
-    }
-  }
-  renderBody() {
-    this.body.empty();
-    const draft = this.draft;
-    const modeRow = this.body.createDiv({ cls: "yigua-panel-row" });
-    modeRow.createSpan({ text: "\u6A21\u5F0F" });
-    const modeButtons = modeRow.createDiv({ cls: "yigua-panel-buttons" });
-    for (const [mode, text2] of MODES) {
-      const button = modeButtons.createEl("button", { text: text2, cls: "yigua-action-button" });
-      button.type = "button";
-      button.classList.toggle("is-active", (draft.mode ?? void 0) === mode);
-      button.addEventListener("click", () => {
-        try {
-          this.draft = setGuaMode(this.draft, mode);
-          this.renderBody();
-        } catch (error) {
-          new import_obsidian.Notice(error instanceof Error ? error.message : String(error));
-        }
-      });
-    }
-    this.renderLabelRow();
-    if (draft.mode === "liuyao") this.renderLiuyaoFields();
-    else if (draft.mode === "meihua") this.renderMeihuaFields();
-  }
-};
 
 // src/app/picker.ts
 var import_obsidian2 = require("obsidian");
@@ -1352,10 +1313,14 @@ function registerGuaCodeBlock(plugin, writeback, getCardScale) {
           selectedLine = null;
           draw();
         },
-        onLineClick: (index, lineIndex) => {
+        onLineClick: (index, lineIndex, shiftKey) => {
           if (pending) return;
           const target = blocks[index];
           if (!target) return;
+          if (shiftKey && (target.mode === "meihua" || target.mode === "liuyao")) {
+            void commitGroup(replaceGroupBlock(blocks, index, toggleDong(target, lineIndex)));
+            return;
+          }
           if (selectedBlock !== index || selectedLine !== lineIndex) {
             selectedBlock = index;
             selectedLine = lineIndex;
@@ -1373,16 +1338,70 @@ function registerGuaCodeBlock(plugin, writeback, getCardScale) {
         onAddBlock: () => {
           if (pending) return;
           new GuaPickerModal(plugin.app, (gua) => {
-            void commitGroup(insertGroupBlock(blocks, createGuaBlock(gua.lines)));
+            const mode = blocks.find((block2) => block2.mode)?.mode;
+            let block = createGuaBlock(gua.lines);
+            if (mode) {
+              try {
+                block = setGuaMode(block, mode);
+              } catch {
+              }
+            }
+            void commitGroup(insertGroupBlock(blocks, block));
           }).open();
         },
-        onOpenPanel: (index) => {
+        onLineAttr: (index, lineIndex, patch) => {
           if (pending) return;
           const target = blocks[index];
           if (!target) return;
-          new GuaPanelModal(plugin.app, target, (next) => {
+          try {
+            const current = target.lineAttrs?.[lineIndex] ?? {};
+            const merged = { ...current, ...patch };
+            for (const key of Object.keys(merged)) {
+              if (merged[key] === void 0) delete merged[key];
+            }
+            const next = setBlockLineAttr(target, lineIndex, merged);
             void commitGroup(replaceGroupBlock(blocks, index, next));
-          }).open();
+          } catch (error) {
+            new import_obsidian3.Notice(error instanceof Error ? error.message : String(error));
+          }
+        },
+        onShiYing: (index, lineIndex) => {
+          if (pending) return;
+          const target = blocks[index];
+          if (!target) return;
+          try {
+            const next = cycleShiYing(target, lineIndex);
+            void commitGroup(replaceGroupBlock(blocks, index, next));
+          } catch (error) {
+            new import_obsidian3.Notice(error instanceof Error ? error.message : String(error));
+          }
+        },
+        onModeChange: (index, mode) => {
+          if (pending) return;
+          const target = blocks[index];
+          if (!target) return;
+          try {
+            const next = setGuaMode(target, mode);
+            void commitGroup(replaceGroupBlock(blocks, index, next));
+          } catch (error) {
+            new import_obsidian3.Notice(error instanceof Error ? error.message : String(error));
+            draw();
+          }
+        },
+        onDeriveBlock: (index) => {
+          if (pending) return;
+          const target = blocks[index];
+          if (!target) return;
+          try {
+            const next = deriveGroupBlock(blocks, index);
+            const hasDong = (target.lineAttrs ?? []).some((attr) => attr.dong === true);
+            if (target.mode === "meihua" && !hasDong) {
+              new import_obsidian3.Notice("\u672A\u8BBE\u52A8\u723B\uFF0C\u5DF2\u4EC5\u751F\u6210\u4E92\u5366\u3002");
+            }
+            void commitGroup(next);
+          } catch (error) {
+            new import_obsidian3.Notice(error instanceof Error ? error.message : String(error));
+          }
         },
         onRemoveBlock: (index) => {
           if (pending) return;

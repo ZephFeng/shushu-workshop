@@ -16,9 +16,14 @@ export interface GuaLineAttr {
 }
 
 export interface GuaMeta {
-  readonly shi?: number;
-  readonly ying?: number;
+  /** 世爻位置（可多个，各爻独立）；未设置时为 undefined。 */
+  readonly shi?: readonly number[];
+  /** 应爻位置（可多个，各爻独立）。 */
+  readonly ying?: readonly number[];
 }
+
+/** 六爻内联编辑的局部更新：六亲/六神/纳甲。 */
+export type LineAttrPatch = Partial<Pick<GuaLineAttr, "liuqin" | "liushen" | "nayin">>;
 
 const text = (value: unknown): string | undefined =>
   typeof value === "string" && value.trim() !== "" ? value.trim() : undefined;
@@ -45,16 +50,27 @@ export function normalizeLineAttr(raw: object): GuaLineAttr | null {
   };
 }
 
-/** Return cleaned meta, or null when 世/应 are outside the line range. */
+function parseIndexList(value: unknown, lineCount: number): readonly number[] | null {
+  if (value === undefined) return [];
+  const parts = Array.isArray(value) ? value : String(value).split(",");
+  const result: number[] = [];
+  for (const part of parts) {
+    const n = Number(String(part).trim());
+    if (!Number.isInteger(n) || n < 0 || n >= lineCount) return null;
+    if (!result.includes(n)) result.push(n);
+  }
+  return result.sort((a, b) => a - b);
+}
+
+/** Return cleaned meta, or null when 世/应 are outside the line range. 兼容旧的单值写法。 */
 export function normalizeMeta(raw: object, lineCount: number): GuaMeta | null {
   const record = raw as Record<string, unknown>;
-  const shi = record.shi === undefined ? undefined : Number(record.shi);
-  const ying = record.ying === undefined ? undefined : Number(record.ying);
-  if (shi !== undefined && (!Number.isInteger(shi) || shi < 0 || shi >= lineCount)) return null;
-  if (ying !== undefined && (!Number.isInteger(ying) || ying < 0 || ying >= lineCount)) return null;
+  const shi = parseIndexList(record.shi, lineCount);
+  const ying = parseIndexList(record.ying, lineCount);
+  if (shi === null || ying === null) return null;
   return {
-    ...(shi !== undefined ? { shi } : {}),
-    ...(ying !== undefined ? { ying } : {}),
+    ...(shi.length > 0 ? { shi } : {}),
+    ...(ying.length > 0 ? { ying } : {}),
   };
 }
 

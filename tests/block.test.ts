@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   createGuaBlock,
+  cycleShiYing,
   enableLiuyao,
   parseBlockSource,
   parseGroupSource,
@@ -14,6 +15,7 @@ import {
   setGuaMode,
   toYiguaMarkdown,
   toggleBlockLine,
+  toggleDong,
 } from "../src/core/block";
 
 describe("卦象代码块", () => {
@@ -65,7 +67,7 @@ describe("卦象代码块", () => {
   });
 
   it("属性面板字段：世应、六亲、六神、地支、动爻", () => {
-    let block = setBlockMeta(createGuaBlock("111101"), { shi: 5, ying: 2 });
+    let block = setBlockMeta(createGuaBlock("111101"), { shi: [5], ying: [2] });
     block = setBlockLineAttr(block, 0, {
       liuqin: "父母",
       liushen: "青龙",
@@ -84,7 +86,7 @@ describe("卦象代码块", () => {
     const parsed = parseGroupSource(source);
     expect(parsed.ok).toBe(true);
     if (parsed.ok) {
-      expect(parsed.blocks[0]?.meta?.shi).toBe(5);
+      expect(parsed.blocks[0]?.meta?.shi).toEqual([5]);
       expect(parsed.blocks[0]?.lineAttrs?.[0]?.liuqin).toBe("父母");
       expect(parsed.blocks[0]?.lineAttrs?.[0]?.dong).toBe(true);
     }
@@ -92,7 +94,7 @@ describe("卦象代码块", () => {
 
   it("拒绝词表外的属性与无效世应", () => {
     expect(() => setBlockLineAttr(createGuaBlock("111101"), 0, { liuqin: "不存在" })).toThrow();
-    expect(() => setBlockMeta(createGuaBlock("111101"), { shi: 6 })).toThrow();
+    expect(() => setBlockMeta(createGuaBlock("111101"), { shi: [6] })).toThrow();
     expect(() => setGuaMode(createGuaBlock("111"), "liuyao")).toThrow();
   });
 
@@ -221,5 +223,88 @@ describe("删除整个代码块", () => {
     const text = "```yigua\n- lines: \"111111\"\n```";
     expect(removeBlockSource(text, { lineStart: 0, lineEnd: 2 }, '- lines: "111110"').ok).toBe(false);
     expect(removeBlockSource(text, { lineStart: 4, lineEnd: 6 }, '- lines: "111111"').ok).toBe(false);
+  });
+});
+
+describe("动爻切换", () => {
+  it("梅花设动爻并保持单动（设新清旧）", () => {
+    let block = setGuaMode(createGuaBlock("111101"), "meihua");
+    block = toggleDong(block, 2);
+    expect(block.lineAttrs?.[2]?.dong).toBe(true);
+    block = toggleDong(block, 4);
+    expect(block.lineAttrs?.[4]?.dong).toBe(true);
+    expect(block.lineAttrs?.[2]?.dong).toBeUndefined();
+  });
+
+  it("梅花再点同一爻取消动爻", () => {
+    let block = setGuaMode(createGuaBlock("111101"), "meihua");
+    block = toggleDong(block, 2);
+    block = toggleDong(block, 2);
+    expect(block.lineAttrs?.[2]?.dong).toBeUndefined();
+  });
+
+  it("六爻各爻独立切换", () => {
+    let block = enableLiuyao(createGuaBlock("111101"));
+    block = toggleDong(block, 2);
+    block = toggleDong(block, 4);
+    expect(block.lineAttrs?.[2]?.dong).toBe(true);
+    expect(block.lineAttrs?.[4]?.dong).toBe(true);
+    block = toggleDong(block, 2);
+    expect(block.lineAttrs?.[2]?.dong).toBeUndefined();
+    expect(block.lineAttrs?.[4]?.dong).toBe(true);
+  });
+
+  it("动爻可序列化往返", () => {
+    let block = setGuaMode(createGuaBlock("111101"), "meihua");
+    block = toggleDong(block, 2);
+    const parsed = parseGroupSource(serializeGroupSource([block]));
+    expect(parsed.ok).toBe(true);
+    if (parsed.ok) expect(parsed.blocks[0]?.lineAttrs?.[2]?.dong).toBe(true);
+  });
+
+  it("切到梅花时规范为单动爻（保留最低爻位）", () => {
+    let block = enableLiuyao(createGuaBlock("111101"));
+    block = toggleDong(block, 1);
+    block = toggleDong(block, 4);
+    expect(block.lineAttrs?.[1]?.dong).toBe(true);
+    expect(block.lineAttrs?.[4]?.dong).toBe(true);
+    const meihua = setGuaMode(block, "meihua");
+    expect(meihua.lineAttrs?.[1]?.dong).toBe(true);
+    expect(meihua.lineAttrs?.[4]?.dong).toBeUndefined();
+  });
+});
+
+describe("世应循环", () => {
+  it("空→世→应→空", () => {
+    let block = enableLiuyao(createGuaBlock("111101"));
+    block = cycleShiYing(block, 2);
+    expect(block.meta?.shi).toEqual([2]);
+    block = cycleShiYing(block, 2);
+    expect(block.meta?.shi).toBeUndefined();
+    expect(block.meta?.ying).toEqual([2]);
+    block = cycleShiYing(block, 2);
+    expect(block.meta?.shi).toBeUndefined();
+    expect(block.meta?.ying).toBeUndefined();
+  });
+
+  it("各爻独立、互不冲突（可同时存在多个世/应）", () => {
+    let block = enableLiuyao(createGuaBlock("111101"));
+    block = cycleShiYing(block, 2);
+    block = cycleShiYing(block, 4);
+    expect(block.meta?.shi).toEqual([2, 4]); // 不顶替
+    block = cycleShiYing(block, 4);
+    expect(block.meta?.ying).toEqual([4]);
+    expect(block.meta?.shi).toEqual([2]);
+  });
+
+  it("多位置世应序列化往返", () => {
+    let block = enableLiuyao(createGuaBlock("111101"));
+    block = cycleShiYing(block, 2);
+    block = cycleShiYing(block, 4);
+    const source = serializeGroupSource([block]);
+    expect(source).toContain("shi: 2,4");
+    const parsed = parseGroupSource(source);
+    expect(parsed.ok).toBe(true);
+    if (parsed.ok) expect(parsed.blocks[0]?.meta?.shi).toEqual([2, 4]);
   });
 });

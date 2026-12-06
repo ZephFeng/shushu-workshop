@@ -227,6 +227,20 @@ export function toggleGuaLine(lines: string, index: number): string {
   return `${lines.slice(0, index)}${next}${lines.slice(index + 1)}`;
 }
 
+/** 变卦：将指定动爻的阴阳互变。moving 为零基、自下而上的爻位索引。 */
+export function bianguaLines(lines: string, moving: readonly number[]): string {
+  if (!isValidGuaLines(lines)) throw new Error("爻数据必须是三位或六位阴阳数据。");
+  let next = lines;
+  for (const index of moving) next = toggleGuaLine(next, index);
+  return next;
+}
+
+/** 互卦：取二三四爻为下互、三四五爻为上互，仅六十四卦可用。 */
+export function huguaLines(lines: string): string {
+  if (!/^[01]{6}$/.test(lines)) throw new Error("互卦需要六十四卦（六位爻数据）。");
+  return lines.slice(1, 4) + lines.slice(2, 5);
+}
+
 export function lineName(index: number, length: number): string {
   if (!Number.isInteger(index) || !Number.isInteger(length) || index < 0 || index >= length) {
     throw new RangeError("无效的爻位。");

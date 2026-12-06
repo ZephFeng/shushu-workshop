@@ -56,6 +56,18 @@ export function setGuaMode(block: GuaBlock, mode: GuaMode | undefined): GuaBlock
   const next: Record<string, unknown> = { ...block };
   if (mode) next.mode = mode;
   else delete next.mode;
+  // 切到梅花：规范为单动爻（保留最低爻位的动爻，其余清除），避免六爻多动被带入。
+  if (mode === "meihua" && block.lineAttrs) {
+    const firstDong = block.lineAttrs.findIndex((attr) => attr.dong === true);
+    next.lineAttrs = block.lineAttrs.map((attr, index) => {
+      if (attr.dong === true && index !== firstDong) {
+        const cleaned = { ...attr };
+        delete cleaned.dong;
+        return cleaned;
+      }
+      return attr;
+    });
+  }
   return next as unknown as GuaBlock;
 }
 
@@ -87,6 +99,59 @@ export function setBlockLineAttr(
   );
   lineAttrs[index] = normalized;
   return { ...block, lineAttrs, notes: [...block.notes] };
+}
+
+/** 切换动爻：梅花保持单动爻（设新清旧、再点取消）；六爻各爻独立切换。 */
+export function toggleDong(block: GuaBlock, index: number): GuaBlock {
+  if (!Number.isInteger(index) || index < 0 || index >= block.lines.length) {
+    throw new RangeError("无效的爻位。");
+  }
+  const wasDong = block.lineAttrs?.[index]?.dong === true;
+  const lineAttrs = Array.from({ length: block.lines.length }, (_, lineIndex) => {
+    const next = { ...(block.lineAttrs?.[lineIndex] ?? {}) };
+    if (block.mode === "meihua") {
+      if (lineIndex === index && !wasDong) next.dong = true;
+      else delete next.dong;
+    } else if (lineIndex === index) {
+      if (wasDong) delete next.dong;
+      else next.dong = true;
+    }
+    return next;
+  });
+  return { ...block, lineAttrs, notes: [...block.notes] };
+}
+
+/**
+ * 世应单击循环：空→世→应→空。每爻世/应独立、互不冲突（世/应位置可多个）。
+ * meta.shi/ying 为位置数组，切换只影响当前爻。
+ */
+export function cycleShiYing(block: GuaBlock, index: number): GuaBlock {
+  if (!Number.isInteger(index) || index < 0 || index >= block.lines.length) {
+    throw new RangeError("无效的爻位。");
+  }
+  const shi = [...(block.meta?.shi ?? [])];
+  const ying = [...(block.meta?.ying ?? [])];
+  const isShi = shi.includes(index);
+  const isYing = ying.includes(index);
+  let nextShi = shi;
+  let nextYing = ying;
+  if (isShi) {
+    // 世 → 应
+    nextShi = shi.filter((i) => i !== index);
+    if (!nextYing.includes(index)) nextYing = [...nextYing, index];
+  } else if (isYing) {
+    // 应 → 空
+    nextYing = ying.filter((i) => i !== index);
+  } else {
+    // 空 → 世
+    if (!nextShi.includes(index)) nextShi = [...nextShi, index];
+  }
+  nextShi.sort((a, b) => a - b);
+  nextYing.sort((a, b) => a - b);
+  const meta: { shi?: number[]; ying?: number[] } = {};
+  if (nextShi.length > 0) meta.shi = nextShi;
+  if (nextYing.length > 0) meta.ying = nextYing;
+  return Object.keys(meta).length > 0 ? setBlockMeta(block, meta) : setBlockMeta(block, undefined);
 }
 
 export function setBlockNote(block: GuaBlock, index: number, text: string): GuaBlock {

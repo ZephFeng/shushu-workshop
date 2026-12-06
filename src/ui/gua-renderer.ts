@@ -1,6 +1,7 @@
-import type { GuaBlock } from "../core/block";
-import { formatLiuqinNayin } from "../core/attrs";
-import { guaFromLines, guaXing, lineName, type Wuxing } from "../core/gua";
+import { Menu } from "obsidian";
+import type { GuaBlock, GuaMode } from "../core/block";
+import { formatLiuqinNayin, LIU_QIN, LIU_SHEN, type LineAttrPatch } from "../core/attrs";
+import { guaFromLines, guaXing, type Wuxing } from "../core/gua";
 import { meihuaYongSide } from "../core/layout";
 
 export interface GuaRenderOptions {
@@ -10,9 +11,12 @@ export interface GuaRenderOptions {
   readonly selectedLine?: number | null;
   readonly pending?: boolean;
   readonly onSelectGua?: () => void;
-  readonly onLineClick?: (index: number) => void;
+  readonly onLineClick?: (index: number, shiftKey?: boolean) => void;
   readonly onNoteChange?: (index: number, text: string) => void;
-  readonly onOpenPanel?: () => void;
+  readonly onLineAttr?: (lineIndex: number, patch: LineAttrPatch) => void;
+  readonly onShiYing?: (lineIndex: number) => void;
+  readonly onDerive?: () => void;
+  readonly onModeChange?: (mode: GuaMode | undefined) => void;
   readonly onRemove?: () => void;
 }
 
@@ -38,6 +42,26 @@ function appendLineGraphic(parent: HTMLElement, yang: boolean): void {
   appendEl(parent, "span", "yigua-segment yigua-segment-yin");
 }
 
+/** 纯文本选择器：卡片上只显示文本（如「青龙」），点击弹出 Obsidian 悬浮菜单选择，含「清空」。 */
+function appendTextPicker(
+  parent: HTMLElement,
+  values: readonly string[],
+  current: string | undefined,
+  onPick: (value: string | undefined) => void,
+): void {
+  const btn = appendEl(parent, "button", `yigua-ly-picker${current ? "" : " is-empty"}`, current ?? "—");
+  btn.type = "button";
+  btn.addEventListener("click", (event) => {
+    const menu = new Menu();
+    for (const value of values) {
+      menu.addItem((item) => item.setTitle(value).onClick(() => onPick(value)));
+    }
+    menu.addSeparator();
+    menu.addItem((item) => item.setTitle("清空").onClick(() => onPick(undefined)));
+    menu.showAtMouseEvent(event);
+  });
+}
+
 function appendLineButton(
   parent: HTMLElement,
   options: GuaRenderOptions,
@@ -51,11 +75,9 @@ function appendLineButton(
   line.disabled = options.pending === true;
   line.classList.toggle("is-line-selected", selected);
   line.setAttribute("aria-pressed", String(selected));
-  const action = selected ? `已选中，再次点击变为${yang ? "阴爻" : "阳爻"}` : "点击选中";
-  line.setAttribute("aria-label", `${lineName(index, options.block.lines.length)}，${yang ? "阳爻" : "阴爻"}，${action}`);
   if (options.block.lineAttrs?.[index]?.dong) line.classList.add("is-dong");
   appendLineGraphic(line, yang);
-  line.addEventListener("click", () => options.onLineClick?.(index));
+  line.addEventListener("click", (event) => options.onLineClick?.(index, event.shiftKey));
 }
 
 function renderPlainRow(
@@ -63,6 +85,7 @@ function renderPlainRow(
   options: GuaRenderOptions,
   index: number,
   wuxing?: Wuxing,
+  dongMark?: string,
 ): void {
   const { block } = options;
   const yang = block.lines[index] === "1";
@@ -71,9 +94,9 @@ function renderPlainRow(
     appendLineButton(row, options, index, yang, wuxing);
   } else {
     const line = appendEl(row, "div", `yigua-line ${yang ? "is-yang" : "is-yin"}${wuxing ? ` wuxing-${wuxing}` : ""}`);
-    line.setAttribute("aria-label", `${lineName(index, block.lines.length)}，${yang ? "阳爻" : "阴爻"}`);
     appendLineGraphic(line, yang);
   }
+  if (dongMark) appendEl(row, "span", "yigua-dong-mark", dongMark);
 }
 
 function renderPlainBody(container: HTMLElement, options: GuaRenderOptions): void {
@@ -93,6 +116,10 @@ function renderMeihuaBody(container: HTMLElement, options: GuaRenderOptions): vo
     return;
   }
   const yongSide = meihuaYongSide(block);
+  // 梅花动爻：仅标最低爻位的动爻（单动），阳动标 O、阴动标 X，显示在该爻右侧。
+  const firstDong = (block.lineAttrs ?? []).findIndex((attr) => attr.dong === true);
+  const dongMark = (index: number): string | undefined =>
+    index === firstDong ? (block.lines[index] === "1" ? "O" : "X") : undefined;
   const sides = appendEl(container, "div", "yigua-sides");
 
   const upper = appendEl(sides, "div", "yigua-side is-upper");
@@ -103,7 +130,7 @@ function renderMeihuaBody(container: HTMLElement, options: GuaRenderOptions): vo
     yongSide === "upper" ? "用卦" : yongSide === "lower" ? "体卦" : "",
   );
   const upperLines = appendEl(upper, "div", "yigua-side-lines");
-  for (let index = 5; index >= 3; index -= 1) renderPlainRow(upperLines, options, index, gua.upper.wuxing);
+  for (let index = 5; index >= 3; index -= 1) renderPlainRow(upperLines, options, index, gua.upper.wuxing, dongMark(index));
 
   const lower = appendEl(sides, "div", "yigua-side is-lower");
   appendEl(
@@ -113,44 +140,79 @@ function renderMeihuaBody(container: HTMLElement, options: GuaRenderOptions): vo
     yongSide === "lower" ? "用卦" : yongSide === "upper" ? "体卦" : "",
   );
   const lowerLines = appendEl(lower, "div", "yigua-side-lines");
-  for (let index = 2; index >= 0; index -= 1) renderPlainRow(lowerLines, options, index, gua.lower.wuxing);
+  for (let index = 2; index >= 0; index -= 1) renderPlainRow(lowerLines, options, index, gua.lower.wuxing, dongMark(index));
 }
 
 function renderLiuyaoBody(container: HTMLElement, options: GuaRenderOptions): void {
   const { block } = options;
-  const head = appendEl(container, "div", "yigua-ly-head");
-  for (const title of ["六神", "六亲", "爻画", "", "世应"]) {
-    appendEl(head, "span", "yigua-ly-th", title);
-  }
+  const editing = options.interactive === true && options.onLineAttr !== undefined;
+  const head = appendEl(container, "div", editing ? "yigua-ly-head is-editing" : "yigua-ly-head");
+  const titles = editing ? ["六神", "六亲", "纳甲", "爻画", "动", "世应"] : ["六神", "六亲", "爻画", "", "世应"];
+  for (const title of titles) appendEl(head, "span", "yigua-ly-th", title);
+
   const body = appendEl(container, "div", "yigua-ly-body");
   for (let index = block.lines.length - 1; index >= 0; index -= 1) {
     const yang = block.lines[index] === "1";
     const attr = block.lineAttrs?.[index];
-    const row = appendEl(body, "div", "yigua-ly-row");
-    appendEl(row, "span", "yigua-ly-liushen", attr?.liushen ?? "");
-    appendEl(row, "span", "yigua-ly-nayin", formatLiuqinNayin(attr ?? {}));
-    if (options.interactive && options.onLineClick) {
-      appendLineButton(row, options, index, yang);
-    } else {
-      const line = appendEl(row, "div", `yigua-line ${yang ? "is-yang" : "is-yin"}${attr?.dong ? " is-dong" : ""}`);
-      line.setAttribute("aria-label", `${lineName(index, block.lines.length)}，${yang ? "阳爻" : "阴爻"}`);
-      appendLineGraphic(line, yang);
-    }
     const dongMark = attr?.dong === true ? (yang ? "O" : "X") : "";
-    appendEl(row, "span", "yigua-ly-dong", dongMark);
-    const shiYing = block.meta?.shi === index ? "世" : block.meta?.ying === index ? "应" : "";
-    appendEl(row, "span", "yigua-ly-shiying", shiYing);
+    const row = appendEl(body, "div", editing ? "yigua-ly-row is-editing" : "yigua-ly-row");
+
+    if (editing) {
+      // 六神 / 六亲：下拉框；纳甲：输入框；爻画：点击翻转、Shift 设动爻；世应：点选。
+      appendTextPicker(row, LIU_SHEN, attr?.liushen, (liushen) => options.onLineAttr?.(index, { liushen }));
+      appendTextPicker(row, LIU_QIN, attr?.liuqin, (liuqin) => options.onLineAttr?.(index, { liuqin }));
+      const nayin = appendEl(row, "input", "yigua-ly-nayin-input");
+      nayin.type = "text";
+      nayin.value = attr?.nayin ?? "";
+      nayin.placeholder = "纳甲";
+      nayin.addEventListener("change", () => options.onLineAttr?.(index, { nayin: nayin.value.trim() || undefined }));
+      appendLineButton(row, options, index, yang);
+      appendEl(row, "span", "yigua-ly-dong", dongMark);
+      // 世应：单格按钮，点击在 空→世→应→空 间循环。
+      const isShi = block.meta?.shi?.includes(index) === true;
+      const isYing = block.meta?.ying?.includes(index) === true;
+      const label = isShi ? "世" : isYing ? "应" : "";
+      const btn = appendEl(row, "button", `yigua-shiying-btn${isShi || isYing ? " is-active" : ""}`, label);
+      btn.type = "button";
+      btn.addEventListener("click", () => options.onShiYing?.(index));
+    } else {
+      appendEl(row, "span", "yigua-ly-liushen", attr?.liushen ?? "");
+      appendEl(row, "span", "yigua-ly-nayin", formatLiuqinNayin(attr ?? {}));
+      const line = appendEl(row, "div", `yigua-line ${yang ? "is-yang" : "is-yin"}${attr?.dong ? " is-dong" : ""}`);
+      appendLineGraphic(line, yang);
+      appendEl(row, "span", "yigua-ly-dong", dongMark);
+      const isShi = block.meta?.shi?.includes(index) === true;
+      const isYing = block.meta?.ying?.includes(index) === true;
+      const shiYing = isShi && isYing ? "世应" : isShi ? "世" : isYing ? "应" : "";
+      appendEl(row, "span", "yigua-ly-shiying", shiYing);
+    }
   }
 }
 
 function renderFooter(container: HTMLElement, options: GuaRenderOptions): void {
   if (!options.interactive) return;
+  const { block } = options;
   const footer = appendEl(container, "div", "yigua-gua-footer");
-  if (options.onOpenPanel) {
-    const panel = appendEl(footer, "button", "yigua-action-button", "属性");
-    panel.type = "button";
-    panel.disabled = options.pending === true;
-    panel.addEventListener("click", options.onOpenPanel);
+  // 模式切换：当前模式直接显示、点选即切换（识别 + 切换）。
+  if (options.onModeChange) {
+    const select = appendEl(footer, "select", "yigua-mode-select");
+    const modes: ReadonlyArray<readonly [string, string]> = [["", "普通"], ["meihua", "梅花"], ["liuyao", "六爻"]];
+    for (const [value, text] of modes) {
+      const option = appendEl(select, "option", undefined, text);
+      option.value = value;
+      if ((block.mode ?? "") === value) option.selected = true;
+    }
+    select.addEventListener("change", () => {
+      const value = select.value;
+      options.onModeChange?.(value === "" ? undefined : (value as GuaMode));
+    });
+  }
+  const canDerive = (block.mode === "meihua" || block.mode === "liuyao") && block.lines.length === 6;
+  if (options.onDerive && canDerive) {
+    const derive = appendEl(footer, "button", "yigua-action-button", "派生");
+    derive.type = "button";
+    derive.disabled = options.pending === true;
+    derive.addEventListener("click", options.onDerive);
   }
   if (options.onRemove) {
     const remove = appendEl(footer, "button", "yigua-action-button is-danger", "删除");
@@ -167,6 +229,7 @@ export function renderGua(container: HTMLElement, options: GuaRenderOptions): vo
   container.classList.add("yigua-gua-card");
   container.classList.toggle("mode-liuyao", block.mode === "liuyao");
   container.classList.toggle("mode-meihua", block.mode === "meihua");
+  container.classList.toggle("is-interactive", options.interactive === true);
   container.classList.toggle("is-selected", options.selectedGua === true);
   container.classList.toggle("is-pending", options.pending === true);
   container.setAttribute("aria-busy", String(options.pending === true));
@@ -180,7 +243,6 @@ export function renderGua(container: HTMLElement, options: GuaRenderOptions): vo
     const title = appendEl(header, "button", "yigua-gua-title yigua-title-button", gua.name);
     title.type = "button";
     title.disabled = options.pending === true;
-    title.setAttribute("aria-label", `${gua.name}，点击选中此卦`);
     title.addEventListener("click", options.onSelectGua);
   } else {
     appendEl(header, "div", "yigua-gua-title", gua.name);
@@ -205,7 +267,8 @@ export function renderGua(container: HTMLElement, options: GuaRenderOptions): vo
 
   renderFooter(container, options);
 
-  if (block.label) {
-    appendEl(container, "div", "yigua-gua-label", block.label);
+  // 梅花/六爻模式始终保留标签占位行，保证本/互/变等卡片底部对齐。
+  if (block.label || block.mode === "meihua" || block.mode === "liuyao") {
+    appendEl(container, "div", "yigua-gua-label", block.label ?? "");
   }
 }

@@ -1,7 +1,7 @@
 :root {
-  --yigua-wuxing-metal: #f5b041;
+  --yigua-wuxing-metal: #f2c230;
   --yigua-wuxing-wood: #2ecc71;
-  --yigua-wuxing-water: #0f0f23;
+  --yigua-wuxing-water: #1b2a4a;
   --yigua-wuxing-fire: #e74c3c;
   --yigua-wuxing-earth: #8b4513;
 }
@@ -83,7 +83,7 @@
 .yigua-group {
   display: flex;
   flex-wrap: wrap;
-  align-items: flex-start;
+  align-items: stretch;
   gap: 0.7rem;
   width: 100%;
 }
@@ -94,8 +94,8 @@
 
 .yigua-gua-card {
   position: relative;
-  display: inline-block;
-  vertical-align: top;
+  display: flex;
+  flex-direction: column;
   width: 12rem;
   zoom: var(--yigua-card-scale, 1);
   max-width: 100%;
@@ -233,7 +233,8 @@
   background: var(--background-modifier-hover);
 }
 
-.yigua-line-button.is-line-selected {
+/* 三类选择器：确保选中态 accent 能覆盖梅花五行色（两类选择器）。 */
+.yigua-line.yigua-line-button.is-line-selected {
   background: var(--background-modifier-active-hover);
   border-color: var(--interactive-accent);
   color: var(--interactive-accent);
@@ -255,26 +256,36 @@
   width: 42%;
 }
 
-/* 梅花模式：按上下卦五行统染该侧三爻。用 :where() 保持零优先级，
-   选中爻的 accent 高亮仍可覆盖五行色。 */
-:where(.yigua-line.wuxing-metal) {
+/* 梅花模式：按上下卦五行统染该侧三爻。两类选择器，优先级高于 .yigua-line
+   基础色（一类），低于选中态 accent（三类），故选中时仍可高亮。 */
+.yigua-line.wuxing-metal {
   color: var(--yigua-wuxing-metal);
 }
 
-:where(.yigua-line.wuxing-wood) {
+.yigua-line.wuxing-wood {
   color: var(--yigua-wuxing-wood);
 }
 
-:where(.yigua-line.wuxing-water) {
+.yigua-line.wuxing-water {
   color: var(--yigua-wuxing-water);
 }
 
-:where(.yigua-line.wuxing-fire) {
+.yigua-line.wuxing-fire {
   color: var(--yigua-wuxing-fire);
 }
 
-:where(.yigua-line.wuxing-earth) {
+.yigua-line.wuxing-earth {
   color: var(--yigua-wuxing-earth);
+}
+
+/* 梅花动爻标记：显示在动爻爻线右侧。 */
+.yigua-dong-mark {
+  flex: 0 0 auto;
+  min-width: 1rem;
+  color: var(--yigua-wuxing-fire);
+  font-size: var(--font-ui-small);
+  font-weight: var(--font-semibold);
+  text-align: center;
 }
 
 .yigua-gua-footer {
@@ -282,7 +293,21 @@
   justify-content: flex-end;
   flex-wrap: wrap;
   gap: 0.35rem;
-  margin-top: 0.45rem;
+  margin-top: auto;
+  padding-top: 0.45rem;
+}
+
+/* 模式切换下拉：靠左，右侧按钮组靠右 */
+.yigua-mode-select {
+  margin-right: auto;
+  max-width: 4.5rem;
+  padding: 0.15rem 0.2rem;
+  color: var(--text-muted);
+  font-size: var(--font-ui-smaller);
+  background: transparent;
+  border: 1px solid var(--background-modifier-border);
+  border-radius: var(--radius-s);
+  box-shadow: none;
 }
 
 .yigua-action-button {
@@ -322,7 +347,7 @@
 }
 
 .yigua-ly-th {
-  text-align: left;
+  text-align: center;
 }
 
 .yigua-ly-body {
@@ -338,7 +363,7 @@
 .yigua-ly-nayin {
   color: var(--text-muted);
   font-size: var(--font-ui-smaller);
-  text-align: left;
+  text-align: center;
 }
 
 .yigua-ly-nayin {
@@ -357,10 +382,11 @@
 .yigua-ly-shiying {
   display: flex;
   align-items: center;
+  justify-content: center;
   color: var(--interactive-accent);
   font-size: var(--font-ui-smaller);
   font-weight: var(--font-semibold);
-  text-align: left;
+  text-align: center;
 }
 
 .yigua-ly-row .yigua-line {
@@ -381,6 +407,84 @@
 /* 六爻模式：动爻爻线用红色强调（六爻不套五行色） */
 .mode-liuyao .yigua-line.is-dong {
   color: var(--yigua-wuxing-fire);
+}
+
+/* 六爻交互态：加宽卡片，改为 6 列可编辑布局（阅读态保持 5 列纯展示） */
+.yigua-gua-card.mode-liuyao.is-interactive {
+  width: 21rem;
+}
+
+.yigua-ly-head.is-editing,
+.yigua-ly-row.is-editing {
+  grid-template-columns: 3.2rem 3.2rem 3.5rem 3.5rem 1.2rem 1.5rem;
+}
+
+/* 纯文本选择器：无边框背景，hover 才显示淡背景提示可点。
+   双类选择器提高优先级，压住 Obsidian 按钮/输入框默认边框与阴影。 */
+.yigua-ly-row .yigua-ly-picker {
+  width: 100%;
+  min-width: 0;
+  padding: 0.1rem 0.15rem;
+  color: var(--text-normal);
+  font-size: var(--font-ui-smaller);
+  text-align: center;
+  background: transparent;
+  border: none;
+  border-radius: var(--radius-s);
+  box-shadow: none;
+  cursor: pointer;
+}
+
+.yigua-ly-row .yigua-ly-picker:hover {
+  background: var(--background-modifier-hover);
+}
+
+.yigua-ly-row .yigua-ly-picker.is-empty {
+  color: var(--text-faint);
+}
+
+.yigua-ly-row .yigua-ly-nayin-input {
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  padding: 0.1rem 0.25rem;
+  font-size: var(--font-ui-smaller);
+  text-align: center;
+  background: transparent;
+  border: none;
+  border-radius: var(--radius-s);
+  box-shadow: none;
+}
+
+.yigua-ly-row .yigua-ly-nayin-input:hover {
+  background: var(--background-modifier-hover);
+}
+
+.yigua-ly-row .yigua-ly-nayin-input:focus {
+  background: var(--background-primary);
+  outline: 1px solid var(--interactive-accent);
+}
+
+.yigua-ly-row .yigua-shiying-btn {
+  min-width: 1.5rem;
+  min-height: 1.4rem;
+  padding: 0.05rem 0.3rem;
+  color: var(--text-faint);
+  font-size: var(--font-ui-smaller);
+  background: transparent;
+  border: none;
+  border-radius: var(--radius-s);
+  box-shadow: none;
+  cursor: pointer;
+}
+
+.yigua-ly-row .yigua-shiying-btn:hover {
+  background: var(--background-modifier-hover);
+}
+
+.yigua-ly-row .yigua-shiying-btn.is-active {
+  color: var(--interactive-accent);
+  font-weight: var(--font-semibold);
 }
 
 .yigua-group-header {
@@ -475,8 +579,10 @@
 
 .yigua-gua-label {
   margin-top: 0.6rem;
+  min-height: 1.4em;
   color: var(--text-muted);
   font-size: var(--font-ui-small);
+  line-height: 1.4;
   text-align: center;
 }
 

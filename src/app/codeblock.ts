@@ -9,19 +9,24 @@ import {
 } from "obsidian";
 import {
   createGuaBlock,
+  cycleShiYing,
   parseGroupSource,
   serializeGroupSource,
+  setBlockLineAttr,
   setBlockNote,
+  setGuaMode,
   toggleBlockLine,
+  toggleDong,
 } from "../core/block";
+import type { GuaLineAttr } from "../core/attrs";
 import {
+  deriveGroupBlock,
   insertGroupBlock,
   removeGroupBlock,
   replaceGroupBlock,
   type GuaGroup,
 } from "../core/layout";
 import { renderGuaGroup } from "./layout";
-import { GuaPanelModal } from "./panel";
 import { GuaPickerModal } from "./picker";
 import type { GuaWriteback } from "./writeback";
 
@@ -93,10 +98,15 @@ export function registerGuaCodeBlock(
           selectedLine = null;
           draw();
         },
-        onLineClick: (index, lineIndex) => {
+        onLineClick: (index, lineIndex, shiftKey) => {
           if (pending) return;
           const target = blocks[index];
           if (!target) return;
+          // Shift+点击：切换动爻（仅梅花/六爻）。
+          if (shiftKey && (target.mode === "meihua" || target.mode === "liuyao")) {
+            void commitGroup(replaceGroupBlock(blocks, index, toggleDong(target, lineIndex)));
+            return;
+          }
           if (selectedBlock !== index || selectedLine !== lineIndex) {
             selectedBlock = index;
             selectedLine = lineIndex;
@@ -114,16 +124,73 @@ export function registerGuaCodeBlock(
         onAddBlock: () => {
           if (pending) return;
           new GuaPickerModal(plugin.app, (gua) => {
-            void commitGroup(insertGroupBlock(blocks, createGuaBlock(gua.lines)));
+            // 新卦跟随同组已有卦的模式（梅花/六爻），保持整组一致；
+            // 三爻卦无法开启六爻时回退为普通模式。
+            const mode = blocks.find((block) => block.mode)?.mode;
+            let block = createGuaBlock(gua.lines);
+            if (mode) {
+              try {
+                block = setGuaMode(block, mode);
+              } catch {
+                // 保留普通模式
+              }
+            }
+            void commitGroup(insertGroupBlock(blocks, block));
           }).open();
         },
-        onOpenPanel: (index) => {
+        onLineAttr: (index, lineIndex, patch) => {
           if (pending) return;
           const target = blocks[index];
           if (!target) return;
-          new GuaPanelModal(plugin.app, target, (next) => {
+          try {
+            const current = target.lineAttrs?.[lineIndex] ?? {};
+            const merged: Record<string, unknown> = { ...current, ...patch };
+            for (const key of Object.keys(merged)) {
+              if (merged[key] === undefined) delete merged[key];
+            }
+            const next = setBlockLineAttr(target, lineIndex, merged as GuaLineAttr);
             void commitGroup(replaceGroupBlock(blocks, index, next));
-          }).open();
+          } catch (error) {
+            new Notice(error instanceof Error ? error.message : String(error));
+          }
+        },
+        onShiYing: (index, lineIndex) => {
+          if (pending) return;
+          const target = blocks[index];
+          if (!target) return;
+          try {
+            const next = cycleShiYing(target, lineIndex);
+            void commitGroup(replaceGroupBlock(blocks, index, next));
+          } catch (error) {
+            new Notice(error instanceof Error ? error.message : String(error));
+          }
+        },
+        onModeChange: (index, mode) => {
+          if (pending) return;
+          const target = blocks[index];
+          if (!target) return;
+          try {
+            const next = setGuaMode(target, mode);
+            void commitGroup(replaceGroupBlock(blocks, index, next));
+          } catch (error) {
+            new Notice(error instanceof Error ? error.message : String(error));
+            draw();
+          }
+        },
+        onDeriveBlock: (index) => {
+          if (pending) return;
+          const target = blocks[index];
+          if (!target) return;
+          try {
+            const next = deriveGroupBlock(blocks, index);
+            const hasDong = (target.lineAttrs ?? []).some((attr) => attr.dong === true);
+            if (target.mode === "meihua" && !hasDong) {
+              new Notice("未设动爻，已仅生成互卦。");
+            }
+            void commitGroup(next);
+          } catch (error) {
+            new Notice(error instanceof Error ? error.message : String(error));
+          }
         },
         onRemoveBlock: (index) => {
           if (pending) return;

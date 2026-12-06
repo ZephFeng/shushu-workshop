@@ -166,8 +166,8 @@ function quote(value: string): string {
 
 function metaEntries(meta: GuaMeta): ReadonlyArray<readonly [string, string]> {
   const entries: [string, string][] = [];
-  if (meta.shi !== undefined) entries.push(["shi", String(meta.shi)]);
-  if (meta.ying !== undefined) entries.push(["ying", String(meta.ying)]);
+  if (meta.shi && meta.shi.length > 0) entries.push(["shi", meta.shi.join(",")]);
+  if (meta.ying && meta.ying.length > 0) entries.push(["ying", meta.ying.join(",")]);
   return entries;
 }
 

@@ -1,4 +1,5 @@
-import type { GuaBlock } from "../core/block";
+import type { GuaBlock, GuaMode } from "../core/block";
+import type { LineAttrPatch } from "../core/attrs";
 import type { GuaGroup } from "../core/layout";
 import { renderGua, type GuaRenderOptions } from "../ui/gua-renderer";
 
@@ -10,10 +11,13 @@ export interface GuaGroupRenderOptions {
   readonly pending?: boolean;
   readonly cardScale?: number;
   readonly onSelectBlock?: (index: number) => void;
-  readonly onLineClick?: (index: number, lineIndex: number) => void;
+  readonly onLineClick?: (index: number, lineIndex: number, shiftKey?: boolean) => void;
   readonly onNoteChange?: (index: number, lineIndex: number, text: string) => void;
   readonly onAddBlock?: () => void;
-  readonly onOpenPanel?: (index: number) => void;
+  readonly onLineAttr?: (index: number, lineIndex: number, patch: LineAttrPatch) => void;
+  readonly onShiYing?: (index: number, lineIndex: number) => void;
+  readonly onModeChange?: (index: number, mode: GuaMode | undefined) => void;
+  readonly onDeriveBlock?: (index: number) => void;
   readonly onRemoveBlock?: (index: number) => void;
 }
 
@@ -32,13 +36,22 @@ function buildCardOptions(
       ? () => options.onSelectBlock?.(index)
       : undefined,
     onLineClick: options.onLineClick
-      ? (lineIndex: number) => options.onLineClick?.(index, lineIndex)
+      ? (lineIndex: number, shiftKey?: boolean) => options.onLineClick?.(index, lineIndex, shiftKey)
       : undefined,
     onNoteChange: options.onNoteChange
       ? (lineIndex: number, text: string) => options.onNoteChange?.(index, lineIndex, text)
       : undefined,
-    onOpenPanel: options.onOpenPanel
-      ? () => options.onOpenPanel?.(index)
+    onLineAttr: options.onLineAttr
+      ? (lineIndex: number, patch: LineAttrPatch) => options.onLineAttr?.(index, lineIndex, patch)
+      : undefined,
+    onShiYing: options.onShiYing
+      ? (lineIndex: number) => options.onShiYing?.(index, lineIndex)
+      : undefined,
+    onModeChange: options.onModeChange
+      ? (mode: GuaMode | undefined) => options.onModeChange?.(index, mode)
+      : undefined,
+    onDerive: options.onDeriveBlock
+      ? () => options.onDeriveBlock?.(index)
       : undefined,
     onRemove: options.onRemoveBlock
       ? () => options.onRemoveBlock?.(index)
