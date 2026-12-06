@@ -387,3 +387,41 @@ export function replaceBlockSource(
     text: `${text.slice(0, firstInnerRow.start)}${canonicalNext}${eol}${text.slice(closingRow.start)}`,
   };
 }
+
+/** Remove an entire yigua code block (including fences) after validating location and content. */
+export function removeBlockSource(
+  text: string,
+  hint: BlockHint,
+  expectedSource: string,
+): ReplaceBlockResult {
+  if (!Number.isInteger(hint.lineStart) || !Number.isInteger(hint.lineEnd)) {
+    return { ok: false, error: "代码块行号无效。" };
+  }
+  const rows = scanLines(text);
+  if (hint.lineStart < 0 || hint.lineEnd >= rows.length || hint.lineEnd < hint.lineStart + 2) {
+    return { ok: false, error: "代码块位置已变化，请等待笔记重新渲染后再试。" };
+  }
+
+  const openingRow = rows[hint.lineStart];
+  const closingRow = rows[hint.lineEnd];
+  if (!openingRow || !closingRow) return { ok: false, error: "代码块位置无效。" };
+  const opening = /^\s{0,3}(`{3,}|~{3,})[ \t]*yigua[ \t]*$/.exec(
+    text.slice(openingRow.start, openingRow.contentEnd),
+  );
+  const closing = /^\s{0,3}(`{3,}|~{3,})[ \t]*$/.exec(
+    text.slice(closingRow.start, closingRow.contentEnd),
+  );
+  const openingFence = opening?.[1];
+  const closingFence = closing?.[1];
+  if (!openingFence || !closingFence || openingFence[0] !== closingFence[0] || closingFence.length < openingFence.length) {
+    return { ok: false, error: "目标位置已不是有效的 yigua 代码块，未执行删除。" };
+  }
+
+  const innerRows = rows.slice(hint.lineStart + 1, hint.lineEnd);
+  const actualSource = innerRows.map((row) => text.slice(row.start, row.contentEnd)).join("\n");
+  if (withoutOuterBlankRows(actualSource).join("\n") !== withoutOuterBlankRows(expectedSource).join("\n")) {
+    return { ok: false, error: "卦象内容已在删除前发生变化，未执行删除。" };
+  }
+
+  return { ok: true, text: `${text.slice(0, openingRow.start)}${text.slice(closingRow.end)}` };
+}

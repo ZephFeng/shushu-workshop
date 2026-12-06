@@ -4,6 +4,7 @@ import {
   enableLiuyao,
   parseBlockSource,
   parseGroupSource,
+  removeBlockSource,
   replaceBlockSource,
   serializeBlockSource,
   serializeGroupSource,
@@ -186,5 +187,39 @@ describe("局部写回", () => {
     expect(replaceBlockSource("```markdown\n111111\n```", { lineStart: 0, lineEnd: 2 }, "111111", "111110").ok).toBe(false);
     expect(replaceBlockSource("```yigua\n111111\n```", { lineStart: 4, lineEnd: 6 }, "111111", "111110").ok).toBe(false);
     expect(replaceBlockSource("```yigua\n111111\n```", { lineStart: 0, lineEnd: 2 }, "111111", "invalid").ok).toBe(false);
+  });
+
+  it("伏藏字段往返保留", () => {
+    let block = enableLiuyao(createGuaBlock("111101"));
+    block = setBlockLineAttr(block, 0, { liuqin: "妻财", dizhi: "子", fucang: "妻财子水" });
+    const source = serializeBlockSource(block);
+    expect(source).toContain('fucang: "妻财子水"');
+    const parsed = parseGroupSource(source);
+    expect(parsed.ok).toBe(true);
+    if (parsed.ok) expect(parsed.blocks[0]?.lineAttrs?.[0]?.fucang).toBe("妻财子水");
+  });
+
+  it("纳甲字段往返保留", () => {
+    let block = enableLiuyao(createGuaBlock("111101"));
+    block = setBlockLineAttr(block, 0, { liuqin: "父母", nayin: "甲子水" });
+    const source = serializeBlockSource(block);
+    expect(source).toContain('nayin: "甲子水"');
+    const parsed = parseGroupSource(source);
+    expect(parsed.ok).toBe(true);
+    if (parsed.ok) expect(parsed.blocks[0]?.lineAttrs?.[0]?.nayin).toBe("甲子水");
+  });
+});
+
+describe("删除整个代码块", () => {
+  it("校验通过后移除整个块（含围栏）", () => {
+    const text = "前文\n```yigua\n- lines: \"111111\"\n```\n后文";
+    const result = removeBlockSource(text, { lineStart: 1, lineEnd: 3 }, '- lines: "111111"');
+    expect(result).toEqual({ ok: true, text: "前文\n后文" });
+  });
+
+  it("内容变化或位置无效时拒绝删除", () => {
+    const text = "```yigua\n- lines: \"111111\"\n```";
+    expect(removeBlockSource(text, { lineStart: 0, lineEnd: 2 }, '- lines: "111110"').ok).toBe(false);
+    expect(removeBlockSource(text, { lineStart: 4, lineEnd: 6 }, '- lines: "111111"').ok).toBe(false);
   });
 });

@@ -177,6 +177,8 @@ function yaoEntries(attr: GuaLineAttr): ReadonlyArray<readonly [string, string]>
   if (attr.liushen) entries.push(["liushen", quote(attr.liushen)]);
   if (attr.dizhi) entries.push(["dizhi", quote(attr.dizhi)]);
   if (attr.dong !== undefined) entries.push(["dong", String(attr.dong)]);
+  if (attr.fucang) entries.push(["fucang", quote(attr.fucang)]);
+  if (attr.nayin) entries.push(["nayin", quote(attr.nayin)]);
   return entries;
 }
 

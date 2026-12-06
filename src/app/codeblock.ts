@@ -1,5 +1,8 @@
 import {
+  type App,
+  type Events,
   MarkdownRenderChild,
+  Modal,
   Notice,
   type MarkdownPostProcessorContext,
   type Plugin,
@@ -22,7 +25,36 @@ import { GuaPanelModal } from "./panel";
 import { GuaPickerModal } from "./picker";
 import type { GuaWriteback } from "./writeback";
 
-export function registerGuaCodeBlock(plugin: Plugin, writeback: GuaWriteback): void {
+class ConfirmDeleteModal extends Modal {
+  constructor(app: App, private readonly onConfirm: () => void) {
+    super(app);
+  }
+
+  override onOpen(): void {
+    this.titleEl.setText("删除卦象");
+    this.contentEl.createEl("p", { text: "这是组内最后一个卦，删除后将移除整个卦象代码块。是否继续？" });
+    const footer = this.contentEl.createDiv({ cls: "yigua-confirm-buttons" });
+    const cancel = footer.createEl("button", { text: "取消" });
+    cancel.type = "button";
+    cancel.addEventListener("click", () => this.close());
+    const ok = footer.createEl("button", { text: "删除", cls: "mod-warning" });
+    ok.type = "button";
+    ok.addEventListener("click", () => {
+      this.onConfirm();
+      this.close();
+    });
+  }
+
+  override onClose(): void {
+    this.contentEl.empty();
+  }
+}
+
+export function registerGuaCodeBlock(
+  plugin: Plugin,
+  writeback: GuaWriteback,
+  getCardScale?: () => number,
+): void {
   plugin.registerMarkdownCodeBlockProcessor("yigua", (source, el, context) => {
     const child = new MarkdownRenderChild(el);
     context.addChild(child);
@@ -51,6 +83,7 @@ export function registerGuaCodeBlock(plugin: Plugin, writeback: GuaWriteback): v
       if (destroyed) return;
       renderGuaGroup(el, blocks, {
         interactive: true,
+        cardScale: getCardScale?.(),
         selectedBlock,
         selectedLine,
         pending,
@@ -94,7 +127,17 @@ export function registerGuaCodeBlock(plugin: Plugin, writeback: GuaWriteback): v
         },
         onRemoveBlock: (index) => {
           if (pending) return;
-          void commitGroup(removeGroupBlock(blocks, index));
+          if (blocks.length <= 1) {
+            new ConfirmDeleteModal(plugin.app, () => {
+              void removeWholeBlock();
+            }).open();
+            return;
+          }
+          try {
+            void commitGroup(removeGroupBlock(blocks, index));
+          } catch (error) {
+            new Notice(error instanceof Error ? error.message : String(error));
+          }
         },
       });
     };
@@ -123,9 +166,25 @@ export function registerGuaCodeBlock(plugin: Plugin, writeback: GuaWriteback): v
       }
     };
 
+    const removeWholeBlock = async (): Promise<void> => {
+      if (pending || destroyed) return;
+      pending = true;
+      try {
+        await writeback.remove(context, el, currentSource);
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        new Notice(`删除失败：${message}`);
+      } finally {
+        if (!destroyed) pending = false;
+      }
+    };
+
     child.register(() => {
       destroyed = true;
     });
+    child.registerEvent(
+      (plugin.app.workspace as unknown as Events).on("yigua:settings-changed", () => draw()),
+    );
     child.registerDomEvent(el.ownerDocument, "pointerdown", (event) => {
       const target = event.target;
       if (selectedBlock !== null && target && !el.contains(target as Node)) clearSelection();

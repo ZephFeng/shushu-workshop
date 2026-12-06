@@ -8,6 +8,7 @@ export interface GuaGroupRenderOptions {
   readonly selectedLine?: number | null;
   readonly pendingBlock?: number | null;
   readonly pending?: boolean;
+  readonly cardScale?: number;
   readonly onSelectBlock?: (index: number) => void;
   readonly onLineClick?: (index: number, lineIndex: number) => void;
   readonly onNoteChange?: (index: number, lineIndex: number, text: string) => void;
@@ -69,6 +70,7 @@ export function renderGuaGroup(
   }
 
   const groupEl = container.createDiv({ cls: "yigua-group" });
+  groupEl.style.setProperty("--yigua-card-scale", String(options.cardScale ?? 1));
   group.forEach((block, index) => {
     const card = groupEl.createDiv();
     renderGua(card, buildCardOptions(block, index, options));

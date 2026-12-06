@@ -2,12 +2,19 @@ import { MarkdownView, Notice, Plugin } from "obsidian";
 import { registerGuaCodeBlock } from "./app/codeblock";
 import { GuaWriteback } from "./app/writeback";
 import { GuaView, VIEW_TYPE_GUA } from "./ui/GuaView";
+import {
+  DEFAULT_SETTINGS,
+  ShushuWorkshopSettingTab,
+  type ShushuWorkshopSettings,
+} from "./app/settings";
 
 export default class ShushuWorkshopPlugin extends Plugin {
   private writeback!: GuaWriteback;
   private lastMarkdownView: MarkdownView | null = null;
+  override settings: ShushuWorkshopSettings = { ...DEFAULT_SETTINGS };
 
   override async onload(): Promise<void> {
+    Object.assign(this.settings, await this.loadData());
     this.writeback = new GuaWriteback(this.app);
     this.lastMarkdownView = this.app.workspace.getActiveViewOfType(MarkdownView);
 
@@ -15,7 +22,8 @@ export default class ShushuWorkshopPlugin extends Plugin {
     this.registerEvent(this.app.workspace.on("active-leaf-change", (leaf) => {
       if (leaf?.view instanceof MarkdownView) this.lastMarkdownView = leaf.view;
     }));
-    registerGuaCodeBlock(this, this.writeback);
+    registerGuaCodeBlock(this, this.writeback, () => this.settings.cardScale);
+    this.addSettingTab(new ShushuWorkshopSettingTab(this.app, this));
 
     this.addRibbonIcon("hexagon", "Shushu Workshop：打开卦象面板", () => {
       void this.activateGuaView();
@@ -25,6 +33,11 @@ export default class ShushuWorkshopPlugin extends Plugin {
       name: "打开卦象面板",
       callback: () => void this.activateGuaView(),
     });
+  }
+
+  async saveSettings(): Promise<void> {
+    await this.saveData(this.settings);
+    this.app.workspace.trigger("yigua:settings-changed");
   }
 
   override onunload(): void {

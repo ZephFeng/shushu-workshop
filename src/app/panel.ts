@@ -157,6 +157,7 @@ export class GuaPanelModal extends Modal {
     const head = this.body.createDiv({ cls: "yigua-panel-line yigua-panel-line-head" });
     head.createSpan({ cls: "yigua-panel-line-name" });
     head.createSpan({ text: "六亲" });
+    head.createSpan({ text: "纳甲" });
     head.createSpan({ text: "六神" });
     head.createSpan({ text: "动" });
 
@@ -167,6 +168,13 @@ export class GuaPanelModal extends Modal {
       const liuqin = createSelect(row, LIU_QIN, attr?.liuqin);
       liuqin.addEventListener("change", () => {
         this.updateLineAttr(index, { liuqin: liuqin.value || undefined });
+      });
+      const nayin = row.createEl("input", { cls: "yigua-panel-nayin" });
+      nayin.type = "text";
+      nayin.value = attr?.nayin ?? "";
+      nayin.placeholder = "甲子水";
+      nayin.addEventListener("change", () => {
+        this.updateLineAttr(index, { nayin: nayin.value.trim() || undefined });
       });
       const liushen = createSelect(row, LIU_SHEN, attr?.liushen);
       liushen.addEventListener("change", () => {

@@ -1,6 +1,9 @@
 export type GuaKind = "trigram" | "hexagram";
 export type Palace = "乾宫" | "兑宫" | "离宫" | "震宫" | "巽宫" | "坎宫" | "艮宫" | "坤宫";
 
+/** 八卦五行，用于梅花模式按上下卦统染三色。 */
+export type Wuxing = "metal" | "wood" | "water" | "fire" | "earth";
+
 type TrigramName = "乾" | "兑" | "离" | "震" | "巽" | "坎" | "艮" | "坤";
 
 export interface Trigram {
@@ -10,6 +13,7 @@ export interface Trigram {
   readonly symbol: string;
   readonly lines: string;
   readonly palace: null;
+  readonly wuxing: Wuxing;
 }
 
 export interface Hexagram {
@@ -33,15 +37,15 @@ type HexagramRow = readonly [
   palace: Palace,
 ];
 
-const TRIGRAM_ROWS: readonly (readonly [TrigramName, string, string])[] = [
-  ["乾", "☰", "111"],
-  ["兑", "☱", "110"],
-  ["离", "☲", "101"],
-  ["震", "☳", "100"],
-  ["巽", "☴", "011"],
-  ["坎", "☵", "010"],
-  ["艮", "☶", "001"],
-  ["坤", "☷", "000"],
+const TRIGRAM_ROWS: readonly (readonly [TrigramName, string, string, Wuxing])[] = [
+  ["乾", "☰", "111", "metal"],
+  ["兑", "☱", "110", "metal"],
+  ["离", "☲", "101", "fire"],
+  ["震", "☳", "100", "wood"],
+  ["巽", "☴", "011", "wood"],
+  ["坎", "☵", "010", "water"],
+  ["艮", "☶", "001", "earth"],
+  ["坤", "☷", "000", "earth"],
 ];
 
 /**
@@ -125,8 +129,8 @@ const HEXAGRAM_ROWS: readonly HexagramRow[] = [
 const TRIGRAM_BY_NAME = new Map<TrigramName, Trigram>();
 const TRIGRAM_BY_LINES = new Map<string, Trigram>();
 
-for (const [name, symbol, lines] of TRIGRAM_ROWS) {
-  const trigram: Trigram = { kind: "trigram", name, shortName: name, symbol, lines, palace: null };
+for (const [name, symbol, lines, wuxing] of TRIGRAM_ROWS) {
+  const trigram: Trigram = { kind: "trigram", name, shortName: name, symbol, lines, palace: null, wuxing };
   TRIGRAM_BY_NAME.set(name, trigram);
   TRIGRAM_BY_LINES.set(lines, trigram);
 }
@@ -189,6 +193,27 @@ export function isValidGuaLines(lines: string): boolean {
 export function guaFromLines(lines: string): Gua | null {
   if (lines.length === 3) return TRIGRAM_BY_LINES.get(lines) ?? null;
   if (lines.length === 6) return HEXAGRAM_BY_LINES.get(lines) ?? null;
+  return null;
+}
+
+/** 八宫第七卦为游魂卦。 */
+const YOU_HUN_NAMES: ReadonlySet<string> = new Set([
+  "火地晋",
+  "雷山小过",
+  "天水讼",
+  "泽风大过",
+  "山雷颐",
+  "地火明夷",
+  "风泽中孚",
+  "水天需",
+]);
+
+/** 卦性：游魂（每宫第七卦）或归魂（下卦为本宫主卦）；八纯主卦与普通卦为 null。 */
+export function guaXing(gua: Hexagram): "游魂" | "归魂" | null {
+  if (YOU_HUN_NAMES.has(gua.name)) return "游魂";
+  const palace = gua.palace.slice(0, -1);
+  if (gua.upper.name === palace && gua.lower.name === palace) return null;
+  if (gua.lower.name === palace) return "归魂";
   return null;
 }
 

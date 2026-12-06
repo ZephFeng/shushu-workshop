@@ -1,3 +1,16 @@
+:root {
+  --yigua-wuxing-metal: #f5b041;
+  --yigua-wuxing-wood: #2ecc71;
+  --yigua-wuxing-water: #0f0f23;
+  --yigua-wuxing-fire: #e74c3c;
+  --yigua-wuxing-earth: #8b4513;
+}
+
+/* 暗色主题下纯黑爻线不可见，水行改用极深蓝黑 */
+.theme-dark {
+  --yigua-wuxing-water: #3a3a5c;
+}
+
 .yigua-panel {
   padding: 0.75rem;
   overflow-y: auto;
@@ -84,6 +97,7 @@
   display: inline-block;
   vertical-align: top;
   width: 12rem;
+  zoom: var(--yigua-card-scale, 1);
   max-width: 100%;
   box-sizing: border-box;
   margin: 0.35rem;
@@ -96,7 +110,7 @@
 }
 
 .yigua-gua-card.mode-liuyao {
-  width: 22rem;
+  width: 18rem;
 }
 
 .yigua-sides {
@@ -210,7 +224,7 @@
 .yigua-line-button {
   cursor: pointer;
   background: transparent;
-  border: 1px solid transparent;
+  border: 0;
   border-radius: var(--radius-s);
   box-shadow: none;
 }
@@ -241,23 +255,26 @@
   width: 42%;
 }
 
-.yigua-note-input {
-  flex: 1 1 auto;
-  min-width: 0;
-  height: 1.75rem;
-  padding: 0.1rem 0.25rem;
-  color: var(--text-normal);
-  background: transparent;
-  border: 0;
-  border-bottom: 1px solid var(--background-modifier-border);
-  border-radius: 0;
-  box-shadow: none;
+/* 梅花模式：按上下卦五行统染该侧三爻。用 :where() 保持零优先级，
+   选中爻的 accent 高亮仍可覆盖五行色。 */
+:where(.yigua-line.wuxing-metal) {
+  color: var(--yigua-wuxing-metal);
 }
 
-.yigua-note-input:hover,
-.yigua-note-input:focus {
-  border-bottom-color: var(--interactive-accent);
-  box-shadow: none;
+:where(.yigua-line.wuxing-wood) {
+  color: var(--yigua-wuxing-wood);
+}
+
+:where(.yigua-line.wuxing-water) {
+  color: var(--yigua-wuxing-water);
+}
+
+:where(.yigua-line.wuxing-fire) {
+  color: var(--yigua-wuxing-fire);
+}
+
+:where(.yigua-line.wuxing-earth) {
+  color: var(--yigua-wuxing-earth);
 }
 
 .yigua-gua-footer {
@@ -291,8 +308,8 @@
 .yigua-ly-head,
 .yigua-ly-row {
   display: grid;
-  grid-template-columns: 3rem 3rem 2.2rem 6rem 1fr;
-  gap: 0.35rem;
+  grid-template-columns: 3rem 6rem 4rem 1.5rem minmax(0, 1fr);
+  gap: 0.25rem;
   align-items: center;
 }
 
@@ -305,7 +322,7 @@
 }
 
 .yigua-ly-th {
-  text-align: center;
+  text-align: left;
 }
 
 .yigua-ly-body {
@@ -318,25 +335,52 @@
 }
 
 .yigua-ly-liushen,
-.yigua-ly-liuqin,
-.yigua-ly-shiying {
+.yigua-ly-nayin {
   color: var(--text-muted);
   font-size: var(--font-ui-smaller);
-  text-align: center;
+  text-align: left;
+}
+
+.yigua-ly-nayin {
+  color: var(--text-normal);
+}
+
+.yigua-ly-dong {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--interactive-accent);
+  font-size: var(--font-ui-smaller);
+  font-weight: var(--font-semibold);
 }
 
 .yigua-ly-shiying {
+  display: flex;
+  align-items: center;
   color: var(--interactive-accent);
+  font-size: var(--font-ui-smaller);
   font-weight: var(--font-semibold);
+  text-align: left;
 }
 
 .yigua-ly-row .yigua-line {
   flex: none;
   width: 100%;
+  padding: 0.2rem 0.12rem;
 }
 
-.yigua-line-button.is-dong {
-  border-color: var(--interactive-accent);
+/* 六爻爻画列：去掉按钮的默认背景/边框/阴影，只保留爻线图形 */
+.yigua-ly-row .yigua-line-button {
+  background: transparent;
+  background-color: transparent;
+  border: none;
+  box-shadow: none;
+  outline: none;
+}
+
+/* 六爻模式：动爻爻线用红色强调（六爻不套五行色） */
+.mode-liuyao .yigua-line.is-dong {
+  color: var(--yigua-wuxing-fire);
 }
 
 .yigua-group-header {
@@ -404,11 +448,17 @@
 
 .yigua-panel-line {
   display: grid;
-  grid-template-columns: 2.5rem 1fr 1fr auto;
+  grid-template-columns: 2.5rem 1fr 1fr 1fr auto;
   align-items: center;
   gap: 0.35rem;
   padding: 0.3rem 0;
   border-top: 1px solid var(--background-modifier-border);
+}
+
+.yigua-panel-nayin {
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
 }
 
 .yigua-panel-line-head {

@@ -1,5 +1,6 @@
 import type { GuaBlock } from "../core/block";
-import { guaFromLines, lineName } from "../core/gua";
+import { formatLiuqinNayin } from "../core/attrs";
+import { guaFromLines, guaXing, lineName, type Wuxing } from "../core/gua";
 import { meihuaYongSide } from "../core/layout";
 
 export interface GuaRenderOptions {
@@ -42,9 +43,10 @@ function appendLineButton(
   options: GuaRenderOptions,
   index: number,
   yang: boolean,
+  wuxing?: Wuxing,
 ): void {
   const selected = options.selectedLine === index;
-  const line = appendEl(parent, "button", `yigua-line yigua-line-button ${yang ? "is-yang" : "is-yin"}`);
+  const line = appendEl(parent, "button", `yigua-line yigua-line-button ${yang ? "is-yang" : "is-yin"}${wuxing ? ` wuxing-${wuxing}` : ""}`);
   line.type = "button";
   line.disabled = options.pending === true;
   line.classList.toggle("is-line-selected", selected);
@@ -56,48 +58,21 @@ function appendLineButton(
   line.addEventListener("click", () => options.onLineClick?.(index));
 }
 
-function appendNoteInput(
+function renderPlainRow(
   parent: HTMLElement,
   options: GuaRenderOptions,
   index: number,
+  wuxing?: Wuxing,
 ): void {
-  const original = options.block.notes[index] ?? "";
-  const input = appendEl(parent, "input", "yigua-note-input");
-  input.type = "text";
-  input.value = original;
-  input.disabled = options.pending === true;
-  input.autocomplete = "off";
-  input.spellcheck = false;
-  input.setAttribute("aria-label", `${lineName(index, options.block.lines.length)}六爻手工标注`);
-  input.addEventListener("change", () => {
-    if (input.value !== original) options.onNoteChange?.(index, input.value);
-  });
-  input.addEventListener("keydown", (event) => {
-    if (event.key === "Enter") {
-      event.preventDefault();
-      input.blur();
-    } else if (event.key === "Escape") {
-      event.preventDefault();
-      event.stopPropagation();
-      input.value = original;
-      input.blur();
-    }
-  });
-}
-
-function renderPlainRow(parent: HTMLElement, options: GuaRenderOptions, index: number): void {
   const { block } = options;
   const yang = block.lines[index] === "1";
   const row = appendEl(parent, "div", "yigua-yao-row");
   if (options.interactive && options.onLineClick) {
-    appendLineButton(row, options, index, yang);
+    appendLineButton(row, options, index, yang, wuxing);
   } else {
-    const line = appendEl(row, "div", `yigua-line ${yang ? "is-yang" : "is-yin"}`);
+    const line = appendEl(row, "div", `yigua-line ${yang ? "is-yang" : "is-yin"}${wuxing ? ` wuxing-${wuxing}` : ""}`);
     line.setAttribute("aria-label", `${lineName(index, block.lines.length)}，${yang ? "阳爻" : "阴爻"}`);
     appendLineGraphic(line, yang);
-  }
-  if (block.mode === "liuyao" && options.interactive) {
-    appendNoteInput(row, options, index);
   }
 }
 
@@ -112,7 +87,8 @@ function renderPlainBody(container: HTMLElement, options: GuaRenderOptions): voi
 
 function renderMeihuaBody(container: HTMLElement, options: GuaRenderOptions): void {
   const { block } = options;
-  if (block.lines.length !== 6) {
+  const gua = guaFromLines(block.lines);
+  if (!gua || gua.kind !== "hexagram") {
     renderPlainBody(container, options);
     return;
   }
@@ -127,7 +103,7 @@ function renderMeihuaBody(container: HTMLElement, options: GuaRenderOptions): vo
     yongSide === "upper" ? "用卦" : yongSide === "lower" ? "体卦" : "",
   );
   const upperLines = appendEl(upper, "div", "yigua-side-lines");
-  for (let index = 5; index >= 3; index -= 1) renderPlainRow(upperLines, options, index);
+  for (let index = 5; index >= 3; index -= 1) renderPlainRow(upperLines, options, index, gua.upper.wuxing);
 
   const lower = appendEl(sides, "div", "yigua-side is-lower");
   appendEl(
@@ -137,13 +113,13 @@ function renderMeihuaBody(container: HTMLElement, options: GuaRenderOptions): vo
     yongSide === "lower" ? "用卦" : yongSide === "upper" ? "体卦" : "",
   );
   const lowerLines = appendEl(lower, "div", "yigua-side-lines");
-  for (let index = 2; index >= 0; index -= 1) renderPlainRow(lowerLines, options, index);
+  for (let index = 2; index >= 0; index -= 1) renderPlainRow(lowerLines, options, index, gua.lower.wuxing);
 }
 
 function renderLiuyaoBody(container: HTMLElement, options: GuaRenderOptions): void {
   const { block } = options;
   const head = appendEl(container, "div", "yigua-ly-head");
-  for (const title of ["六神", "六亲", "世应", "", "标注"]) {
+  for (const title of ["六神", "六亲", "爻画", "", "世应"]) {
     appendEl(head, "span", "yigua-ly-th", title);
   }
   const body = appendEl(container, "div", "yigua-ly-body");
@@ -152,17 +128,18 @@ function renderLiuyaoBody(container: HTMLElement, options: GuaRenderOptions): vo
     const attr = block.lineAttrs?.[index];
     const row = appendEl(body, "div", "yigua-ly-row");
     appendEl(row, "span", "yigua-ly-liushen", attr?.liushen ?? "");
-    appendEl(row, "span", "yigua-ly-liuqin", attr?.liuqin ?? "");
-    const shiYing = block.meta?.shi === index ? "世" : block.meta?.ying === index ? "应" : "";
-    appendEl(row, "span", "yigua-ly-shiying", shiYing);
+    appendEl(row, "span", "yigua-ly-nayin", formatLiuqinNayin(attr ?? {}));
     if (options.interactive && options.onLineClick) {
       appendLineButton(row, options, index, yang);
     } else {
-      const line = appendEl(row, "div", `yigua-line ${yang ? "is-yang" : "is-yin"}`);
+      const line = appendEl(row, "div", `yigua-line ${yang ? "is-yang" : "is-yin"}${attr?.dong ? " is-dong" : ""}`);
       line.setAttribute("aria-label", `${lineName(index, block.lines.length)}，${yang ? "阳爻" : "阴爻"}`);
       appendLineGraphic(line, yang);
     }
-    if (options.interactive) appendNoteInput(row, options, index);
+    const dongMark = attr?.dong === true ? (yang ? "O" : "X") : "";
+    appendEl(row, "span", "yigua-ly-dong", dongMark);
+    const shiYing = block.meta?.shi === index ? "世" : block.meta?.ying === index ? "应" : "";
+    appendEl(row, "span", "yigua-ly-shiying", shiYing);
   }
 }
 
@@ -209,8 +186,14 @@ export function renderGua(container: HTMLElement, options: GuaRenderOptions): vo
     appendEl(header, "div", "yigua-gua-title", gua.name);
   }
   if (gua.kind === "trigram") appendEl(header, "span", "yigua-gua-symbol", gua.symbol);
-  if (gua.kind === "hexagram") appendEl(header, "span", "yigua-gua-palace", gua.palace);
-  if (block.mode === "liuyao") appendEl(header, "span", "yigua-mode-badge", "六爻·手工");
+  if (gua.kind === "hexagram") {
+    if (block.mode === "liuyao") {
+      const xing = guaXing(gua);
+      appendEl(header, "span", "yigua-gua-palace", `（${gua.palace}）${xing ?? ""}`);
+    } else {
+      appendEl(header, "span", "yigua-gua-palace", gua.palace);
+    }
+  }
 
   if (block.mode === "liuyao") {
     renderLiuyaoBody(container, options);
