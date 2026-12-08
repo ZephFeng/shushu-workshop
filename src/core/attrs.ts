@@ -9,7 +9,7 @@ export interface GuaLineAttr {
   readonly liushen?: string;
   readonly dizhi?: string;
   readonly dong?: boolean;
-  /** 伏藏（六爻伏神，如「妻财子水」）；预留字段，当前版本不渲染。 */
+  /** 伏藏（六爻伏神，如「妻财子水」）；仅本卦显示。 */
   readonly fucang?: string;
   /** 纳甲/干支（如「甲子水」）；与六亲分离存储，视图层合并显示。 */
   readonly nayin?: string;
@@ -23,7 +23,7 @@ export interface GuaMeta {
 }
 
 /** 六爻内联编辑的局部更新：六亲/六神/纳甲。 */
-export type LineAttrPatch = Partial<Pick<GuaLineAttr, "liuqin" | "liushen" | "nayin">>;
+export type LineAttrPatch = Partial<Pick<GuaLineAttr, "liuqin" | "liushen" | "nayin" | "fucang">>;
 
 const text = (value: unknown): string | undefined =>
   typeof value === "string" && value.trim() !== "" ? value.trim() : undefined;

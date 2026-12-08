@@ -957,6 +957,9 @@ function deriveGroupBlock(group, index) {
 
 // src/ui/gua-renderer.ts
 var import_obsidian = require("obsidian");
+function hideFucang(block) {
+  return block.label === "\u53D8\u5366" || block.label === "\u4E92\u5366";
+}
 function appendEl(parent, tag, className, text2) {
   const element = parent.ownerDocument.createElement(tag);
   if (className) element.className = className;
@@ -1049,8 +1052,9 @@ function renderMeihuaBody(container, options) {
 function renderLiuyaoBody(container, options) {
   const { block } = options;
   const editing = options.interactive === true && options.onLineAttr !== void 0;
+  const hide = hideFucang(block);
   const head = appendEl(container, "div", editing ? "yigua-ly-head is-editing" : "yigua-ly-head");
-  const titles = editing ? ["\u516D\u795E", "\u516D\u4EB2", "\u7EB3\u7532", "\u723B\u753B", "\u52A8", "\u4E16\u5E94"] : ["\u516D\u795E", "\u516D\u4EB2", "\u723B\u753B", "", "\u4E16\u5E94"];
+  const titles = editing ? hide ? ["\u516D\u795E", "\u516D\u4EB2", "\u7EB3\u7532", "\u723B\u753B", "\u52A8", "\u4E16\u5E94"] : ["\u516D\u795E", "\u516D\u4EB2", "\u7EB3\u7532", "\u4F0F\u795E", "\u723B\u753B", "\u52A8", "\u4E16\u5E94"] : hide ? ["\u516D\u795E", "\u516D\u4EB2", "\u723B\u753B", "", "\u4E16\u5E94"] : ["\u516D\u795E", "\u516D\u4EB2", "\u4F0F\u795E", "\u723B\u753B", "", "\u4E16\u5E94"];
   for (const title of titles) appendEl(head, "span", "yigua-ly-th", title);
   const body = appendEl(container, "div", "yigua-ly-body");
   for (let index = block.lines.length - 1; index >= 0; index -= 1) {
@@ -1066,6 +1070,13 @@ function renderLiuyaoBody(container, options) {
       nayin.value = attr?.nayin ?? "";
       nayin.placeholder = "\u7EB3\u7532";
       nayin.addEventListener("change", () => options.onLineAttr?.(index, { nayin: nayin.value.trim() || void 0 }));
+      if (!hide) {
+        const fucang = appendEl(row, "input", "yigua-ly-fucang-input");
+        fucang.type = "text";
+        fucang.value = attr?.fucang ?? "";
+        fucang.placeholder = "\u4F0F\u795E";
+        fucang.addEventListener("change", () => options.onLineAttr?.(index, { fucang: fucang.value.trim() || void 0 }));
+      }
       appendLineButton(row, options, index, yang);
       appendEl(row, "span", "yigua-ly-dong", dongMark);
       const isShi = block.meta?.shi?.includes(index) === true;
@@ -1077,6 +1088,7 @@ function renderLiuyaoBody(container, options) {
     } else {
       appendEl(row, "span", "yigua-ly-liushen", attr?.liushen ?? "");
       appendEl(row, "span", "yigua-ly-nayin", formatLiuqinNayin(attr ?? {}));
+      if (!hide) appendEl(row, "span", "yigua-ly-fucang", attr?.fucang ?? "");
       const line = appendEl(row, "div", `yigua-line ${yang ? "is-yang" : "is-yin"}${attr?.dong ? " is-dong" : ""}`);
       appendLineGraphic(line, yang);
       appendEl(row, "span", "yigua-ly-dong", dongMark);
@@ -1125,6 +1137,7 @@ function renderGua(container, options) {
   container.classList.add("yigua-gua-card");
   container.classList.toggle("mode-liuyao", block.mode === "liuyao");
   container.classList.toggle("mode-meihua", block.mode === "meihua");
+  container.classList.toggle("hide-fucang", block.mode === "liuyao" && hideFucang(block));
   container.classList.toggle("is-interactive", options.interactive === true);
   container.classList.toggle("is-selected", options.selectedGua === true);
   container.classList.toggle("is-pending", options.pending === true);

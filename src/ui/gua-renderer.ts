@@ -20,6 +20,11 @@ export interface GuaRenderOptions {
   readonly onRemove?: () => void;
 }
 
+/** 伏藏只论本卦：变卦/互卦卡片不生成伏列（列宽由 CSS hide-fucang 回落）。 */
+function hideFucang(block: GuaBlock): boolean {
+  return block.label === "变卦" || block.label === "互卦";
+}
+
 function appendEl<K extends keyof HTMLElementTagNameMap>(
   parent: HTMLElement,
   tag: K,
@@ -146,8 +151,15 @@ function renderMeihuaBody(container: HTMLElement, options: GuaRenderOptions): vo
 function renderLiuyaoBody(container: HTMLElement, options: GuaRenderOptions): void {
   const { block } = options;
   const editing = options.interactive === true && options.onLineAttr !== undefined;
+  const hide = hideFucang(block);
   const head = appendEl(container, "div", editing ? "yigua-ly-head is-editing" : "yigua-ly-head");
-  const titles = editing ? ["六神", "六亲", "纳甲", "爻画", "动", "世应"] : ["六神", "六亲", "爻画", "", "世应"];
+  const titles = editing
+    ? hide
+      ? ["六神", "六亲", "纳甲", "爻画", "动", "世应"]
+      : ["六神", "六亲", "纳甲", "伏神", "爻画", "动", "世应"]
+    : hide
+      ? ["六神", "六亲", "爻画", "", "世应"]
+      : ["六神", "六亲", "伏神", "爻画", "", "世应"];
   for (const title of titles) appendEl(head, "span", "yigua-ly-th", title);
 
   const body = appendEl(container, "div", "yigua-ly-body");
@@ -158,7 +170,7 @@ function renderLiuyaoBody(container: HTMLElement, options: GuaRenderOptions): vo
     const row = appendEl(body, "div", editing ? "yigua-ly-row is-editing" : "yigua-ly-row");
 
     if (editing) {
-      // 六神 / 六亲：下拉框；纳甲：输入框；爻画：点击翻转、Shift 设动爻；世应：点选。
+      // 六神 / 六亲：下拉框；纳甲、伏神（仅本卦）：输入框；爻画：点击翻转、Shift 设动爻；世应：点选。
       appendTextPicker(row, LIU_SHEN, attr?.liushen, (liushen) => options.onLineAttr?.(index, { liushen }));
       appendTextPicker(row, LIU_QIN, attr?.liuqin, (liuqin) => options.onLineAttr?.(index, { liuqin }));
       const nayin = appendEl(row, "input", "yigua-ly-nayin-input");
@@ -166,6 +178,13 @@ function renderLiuyaoBody(container: HTMLElement, options: GuaRenderOptions): vo
       nayin.value = attr?.nayin ?? "";
       nayin.placeholder = "纳甲";
       nayin.addEventListener("change", () => options.onLineAttr?.(index, { nayin: nayin.value.trim() || undefined }));
+      if (!hide) {
+        const fucang = appendEl(row, "input", "yigua-ly-fucang-input");
+        fucang.type = "text";
+        fucang.value = attr?.fucang ?? "";
+        fucang.placeholder = "伏神";
+        fucang.addEventListener("change", () => options.onLineAttr?.(index, { fucang: fucang.value.trim() || undefined }));
+      }
       appendLineButton(row, options, index, yang);
       appendEl(row, "span", "yigua-ly-dong", dongMark);
       // 世应：单格按钮，点击在 空→世→应→空 间循环。
@@ -178,6 +197,7 @@ function renderLiuyaoBody(container: HTMLElement, options: GuaRenderOptions): vo
     } else {
       appendEl(row, "span", "yigua-ly-liushen", attr?.liushen ?? "");
       appendEl(row, "span", "yigua-ly-nayin", formatLiuqinNayin(attr ?? {}));
+      if (!hide) appendEl(row, "span", "yigua-ly-fucang", attr?.fucang ?? "");
       const line = appendEl(row, "div", `yigua-line ${yang ? "is-yang" : "is-yin"}${attr?.dong ? " is-dong" : ""}`);
       appendLineGraphic(line, yang);
       appendEl(row, "span", "yigua-ly-dong", dongMark);
@@ -229,6 +249,7 @@ export function renderGua(container: HTMLElement, options: GuaRenderOptions): vo
   container.classList.add("yigua-gua-card");
   container.classList.toggle("mode-liuyao", block.mode === "liuyao");
   container.classList.toggle("mode-meihua", block.mode === "meihua");
+  container.classList.toggle("hide-fucang", block.mode === "liuyao" && hideFucang(block));
   container.classList.toggle("is-interactive", options.interactive === true);
   container.classList.toggle("is-selected", options.selectedGua === true);
   container.classList.toggle("is-pending", options.pending === true);

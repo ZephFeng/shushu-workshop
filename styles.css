@@ -110,6 +110,11 @@
 }
 
 .yigua-gua-card.mode-liuyao {
+  width: 20rem;
+}
+
+/* 变卦/互卦不装伏藏：隐藏伏列并回落到原宽度，并排时不留空列 */
+.yigua-gua-card.mode-liuyao.hide-fucang {
   width: 18rem;
 }
 
@@ -333,7 +338,7 @@
 .yigua-ly-head,
 .yigua-ly-row {
   display: grid;
-  grid-template-columns: 3rem 6rem 4rem 1.5rem minmax(0, 1fr);
+  grid-template-columns: 2.6rem 5rem 3.2rem 2.8rem 1rem minmax(0, 1fr);
   gap: 0.25rem;
   align-items: center;
 }
@@ -364,6 +369,17 @@
   color: var(--text-muted);
   font-size: var(--font-ui-smaller);
   text-align: center;
+}
+
+.yigua-ly-nayin {
+  word-break: break-all;
+}
+
+.yigua-ly-fucang {
+  color: var(--text-muted);
+  font-size: var(--font-ui-smaller);
+  text-align: center;
+  word-break: break-all;
 }
 
 .yigua-ly-nayin {
@@ -411,11 +427,26 @@
 
 /* 六爻交互态：加宽卡片，改为 6 列可编辑布局（阅读态保持 5 列纯展示） */
 .yigua-gua-card.mode-liuyao.is-interactive {
+  width: 24rem;
+}
+
+.yigua-gua-card.mode-liuyao.is-interactive.hide-fucang {
   width: 21rem;
 }
 
 .yigua-ly-head.is-editing,
 .yigua-ly-row.is-editing {
+  grid-template-columns: 2.8rem 2.8rem 3rem 3.2rem 2.8rem 1rem minmax(0, 1fr);
+}
+
+/* 隐藏伏列（变卦/互卦）时回落到原 5/6 列布局 */
+.yigua-ly-head.hide-fucang,
+.yigua-ly-row.hide-fucang {
+  grid-template-columns: 3rem 6rem 4rem 1.5rem minmax(0, 1fr);
+}
+
+.yigua-ly-head.is-editing.hide-fucang,
+.yigua-ly-row.is-editing.hide-fucang {
   grid-template-columns: 3.2rem 3.2rem 3.5rem 3.5rem 1.2rem 1.5rem;
 }
 
@@ -443,7 +474,8 @@
   color: var(--text-faint);
 }
 
-.yigua-ly-row .yigua-ly-nayin-input {
+.yigua-ly-row .yigua-ly-nayin-input,
+.yigua-ly-row .yigua-ly-fucang-input {
   width: 100%;
   min-width: 0;
   box-sizing: border-box;
@@ -456,11 +488,13 @@
   box-shadow: none;
 }
 
-.yigua-ly-row .yigua-ly-nayin-input:hover {
+.yigua-ly-row .yigua-ly-nayin-input:hover,
+.yigua-ly-row .yigua-ly-fucang-input:hover {
   background: var(--background-modifier-hover);
 }
 
-.yigua-ly-row .yigua-ly-nayin-input:focus {
+.yigua-ly-row .yigua-ly-nayin-input:focus,
+.yigua-ly-row .yigua-ly-fucang-input:focus {
   background: var(--background-primary);
   outline: 1px solid var(--interactive-accent);
 }
