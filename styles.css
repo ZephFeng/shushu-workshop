@@ -226,12 +226,15 @@
   color: var(--text-normal);
 }
 
-.yigua-line-button {
+/* 双类选择器：压住 Obsidian 对渲染容器内 button 的默认边框（六爻专属规则同理） */
+.yigua-line.yigua-line-button {
   cursor: pointer;
   background: transparent;
-  border: 0;
+  background-color: transparent;
+  border: none;
   border-radius: var(--radius-s);
   box-shadow: none;
+  outline: none;
 }
 
 .yigua-line-button:hover {
