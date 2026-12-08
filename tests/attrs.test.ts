@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { dizhiWuxing, formatLiuqinNayin, lineMarks, normalizeLineAttr } from "../src/core/attrs";
+import { dizhiWuxing, formatLiuqinNayin, lineMarks, normalizeLineAttr, normalizeSiZhi } from "../src/core/attrs";
 
 describe("纳甲与五行", () => {
   it("地支五行推导", () => {
@@ -19,6 +19,13 @@ describe("纳甲与五行", () => {
     expect(formatLiuqinNayin({ nayin: "甲子水" })).toBe("甲子水");
     expect(formatLiuqinNayin({ liuqin: "兄弟" })).toBe("兄弟");
     expect(formatLiuqinNayin({})).toBe("");
+  });
+
+  it("四值清洗：保留非空字段、丢弃空白与未知键", () => {
+    expect(normalizeSiZhi({ gongli: " 2026-12-08 22:52 ", sizhu: "", xunkong: "   ", extra: "x" })).toEqual({
+      gongli: "2026-12-08 22:52",
+    });
+    expect(normalizeSiZhi({})).toBeNull();
   });
 
   it("伏藏字段可清洗与保留", () => {

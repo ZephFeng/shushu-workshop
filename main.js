@@ -23,10 +23,10 @@ __export(main_exports, {
   default: () => ShushuWorkshopPlugin
 });
 module.exports = __toCommonJS(main_exports);
-var import_obsidian7 = require("obsidian");
+var import_obsidian8 = require("obsidian");
 
 // src/app/codeblock.ts
-var import_obsidian3 = require("obsidian");
+var import_obsidian4 = require("obsidian");
 
 // src/core/attrs.ts
 var LIU_QIN = ["\u7236\u6BCD", "\u5144\u5F1F", "\u5B50\u5B59", "\u59BB\u8D22", "\u5B98\u9B3C"];
@@ -110,6 +110,16 @@ function dizhiWuxing(dizhi) {
 function formatLiuqinNayin(attr) {
   const nayin = attr.nayin ?? (attr.dizhi ? `${attr.dizhi}${dizhiWuxing(attr.dizhi)}` : "");
   return [attr.liuqin, nayin].filter(Boolean).join(" ");
+}
+var SI_ZHI_KEYS = ["gongli", "nongli", "sizhu", "xunkong"];
+function normalizeSiZhi(raw) {
+  const record = raw;
+  const result = {};
+  for (const key of SI_ZHI_KEYS) {
+    const value = record[key];
+    if (typeof value === "string" && value.trim() !== "") result[key] = value.trim();
+  }
+  return Object.keys(result).length > 0 ? result : null;
 }
 
 // src/core/gua.ts
@@ -366,8 +376,7 @@ function parseInlineMap(text2) {
   }
   return result;
 }
-function parseYamlGroup(source) {
-  const lines = splitLines(source);
+function parseItemList(lines) {
   if (lines.length === 0) return null;
   const blocks = [];
   let current = null;
@@ -446,6 +455,55 @@ function parseYamlGroup(source) {
   }
   return blocks;
 }
+function parseYamlDocument(source) {
+  const lines = splitLines(source);
+  if (lines.length === 0) return null;
+  if (lines[0]?.text.startsWith("- ")) {
+    const gua2 = parseItemList(lines);
+    return gua2 ? { gua: gua2, sizhi: null } : null;
+  }
+  let gua = null;
+  let sizhi = null;
+  let section = null;
+  let sectionLines = [];
+  const flush = () => {
+    if (section === "gua") {
+      const items = parseItemList(
+        sectionLines.map((line) => ({ indent: line.indent - 2, text: line.text }))
+      );
+      if (!items) return false;
+      gua = items;
+    } else if (section === "sizhi") {
+      const map = {};
+      for (const line of sectionLines) {
+        if (line.indent !== 2) return false;
+        const pair = splitKeyValue(line.text);
+        if (!pair) return false;
+        map[pair.key] = pair.value;
+      }
+      sizhi = map;
+    }
+    return true;
+  };
+  for (const line of lines) {
+    if (line.indent === 0) {
+      if (!flush()) return null;
+      section = null;
+      sectionLines = [];
+      const pair = splitKeyValue(line.text);
+      if (!pair || pair.value !== null) return null;
+      if (pair.key === "gua") section = "gua";
+      else if (pair.key === "sizhi") section = "sizhi";
+      else return null;
+      continue;
+    }
+    if (!section) return null;
+    sectionLines.push(line);
+  }
+  if (!flush()) return null;
+  if (!gua) return null;
+  return { gua, sizhi };
+}
 function quote(value) {
   return `"${value.replace(/\\/g, "\\\\").replace(/"/g, '\\"')}"`;
 }
@@ -465,7 +523,7 @@ function yaoEntries(attr) {
   if (attr.nayin) entries.push(["nayin", quote(attr.nayin)]);
   return entries;
 }
-function serializeGroupYaml(blocks) {
+function serializeItemRows(blocks) {
   const rows = [];
   for (const block of blocks) {
     rows.push(`- lines: ${quote(block.lines)}`);
@@ -497,6 +555,26 @@ function serializeGroupYaml(blocks) {
       }
     }
   }
+  return rows;
+}
+function serializeSiZhiRows(sizhi) {
+  const rows = [];
+  for (const key of SI_ZHI_KEYS) {
+    const value = sizhi[key];
+    if (value) rows.push(`  ${key}: ${quote(value)}`);
+  }
+  return rows;
+}
+function serializeGroupYaml(blocks, sizhi) {
+  if (!sizhi) return serializeItemRows(blocks).join("\n");
+  const rows = [];
+  const sizhiRows = serializeSiZhiRows(sizhi);
+  if (sizhiRows.length > 0) {
+    rows.push("sizhi:");
+    rows.push(...sizhiRows);
+  }
+  rows.push("gua:");
+  for (const row of serializeItemRows(blocks)) rows.push(`  ${row}`);
   return rows.join("\n");
 }
 
@@ -604,7 +682,7 @@ function setBlockNote(block, index, text2) {
   notes[index] = text2.trim();
   return { ...block, notes };
 }
-function serializeGroupSource(blocks) {
+function serializeGroupSource(blocks, sizhi) {
   if (blocks.length === 0) throw new Error("\u4E00\u4E2A\u5366\u8C61\u7EC4\u81F3\u5C11\u9700\u8981\u4E00\u4E2A\u5366\u3002");
   for (const block of blocks) {
     if (!isValidGuaLines(block.lines)) throw new Error("\u723B\u6570\u636E\u5FC5\u987B\u662F\u4E09\u4F4D\u6216\u516D\u4F4D\u9634\u9633\u6570\u636E\u3002");
@@ -612,7 +690,7 @@ function serializeGroupSource(blocks) {
       throw new Error("label \u8BF4\u660E\u53EA\u80FD\u662F\u5355\u884C\u6587\u672C\u3002");
     }
   }
-  return serializeGroupYaml(blocks);
+  return serializeGroupYaml(blocks, sizhi);
 }
 function toYiguaMarkdown(block) {
   return `\`\`\`yigua
@@ -735,11 +813,11 @@ var ALLOWED_BLOCK_KEYS = /* @__PURE__ */ new Set([
   "\u4E0A\u723B"
 ]);
 function parseYamlGroupSource(source) {
-  const raw = parseYamlGroup(source);
-  if (!raw) return { ok: false, error: "YAML \u5185\u5BB9\u65E0\u6CD5\u89E3\u6790\u3002" };
+  const doc = parseYamlDocument(source);
+  if (!doc) return { ok: false, error: "YAML \u5185\u5BB9\u65E0\u6CD5\u89E3\u6790\u3002" };
   const blocks = [];
-  for (let index = 0; index < raw.length; index += 1) {
-    const item = raw[index];
+  for (let index = 0; index < doc.gua.length; index += 1) {
+    const item = doc.gua[index];
     if (!item) continue;
     for (const key of Object.keys(item)) {
       if (!ALLOWED_BLOCK_KEYS.has(key)) {
@@ -802,12 +880,19 @@ function parseYamlGroupSource(source) {
       ...lineAttrs ? { lineAttrs } : {}
     });
   }
-  return { ok: true, blocks };
+  const sizhi = doc.sizhi ? normalizeSiZhi(doc.sizhi) : null;
+  return {
+    ok: true,
+    blocks,
+    ...sizhi ? { sizhi } : {}
+  };
 }
 function parseGroupSource(source) {
   const rows = source.replace(/\r\n?/g, "\n").split("\n");
   const first = rows.find((row) => row.trim() !== "")?.trim() ?? "";
-  if (first.startsWith("- ")) return parseYamlGroupSource(source);
+  if (first.startsWith("- ") || /^(sizhi|gua)\s*[:：]/.test(first)) {
+    return parseYamlGroupSource(source);
+  }
   return parseLegacyGroupSource(rows);
 }
 function scanLines(text2) {
@@ -861,7 +946,7 @@ function replaceBlockSource(text2, hint, expectedSource, nextSource) {
   const firstInnerRow = innerRows[0];
   if (!firstInnerRow) return { ok: false, error: "\u4EE3\u7801\u5757\u5185\u5BB9\u4E3A\u7A7A\u3002" };
   const eol = text2.slice(openingRow.contentEnd, openingRow.end) || "\n";
-  const canonicalNext = serializeGroupSource(parsed.blocks).split("\n").join(eol);
+  const canonicalNext = serializeGroupSource(parsed.blocks, parsed.sizhi).split("\n").join(eol);
   return {
     ok: true,
     text: `${text2.slice(0, firstInnerRow.start)}${canonicalNext}${eol}${text2.slice(closingRow.start)}`
@@ -1054,7 +1139,7 @@ function renderLiuyaoBody(container, options) {
   const editing = options.interactive === true && options.onLineAttr !== void 0;
   const hide = hideFucang(block);
   const head = appendEl(container, "div", editing ? "yigua-ly-head is-editing" : "yigua-ly-head");
-  const titles = editing ? hide ? ["\u516D\u795E", "\u516D\u4EB2", "\u7EB3\u7532", "\u723B\u753B", "\u52A8", "\u4E16\u5E94"] : ["\u516D\u795E", "\u516D\u4EB2", "\u7EB3\u7532", "\u4F0F\u795E", "\u723B\u753B", "\u52A8", "\u4E16\u5E94"] : hide ? ["\u516D\u795E", "\u516D\u4EB2", "\u723B\u753B", "", "\u4E16\u5E94"] : ["\u516D\u795E", "\u516D\u4EB2", "\u4F0F\u795E", "\u723B\u753B", "", "\u4E16\u5E94"];
+  const titles = editing ? hide ? ["\u516D\u795E", "\u516D\u4EB2", "\u7EB3\u7532", "\u723B\u753B", "\u52A8", "\u4E16\u5E94"] : ["\u516D\u795E", "\u516D\u4EB2", "\u7EB3\u7532", "\u723B\u753B", "\u52A8", "\u4E16\u5E94", "\u4F0F\u795E"] : hide ? ["\u516D\u795E", "\u516D\u4EB2", "\u723B\u753B", "", "\u4E16\u5E94"] : ["\u516D\u795E", "\u516D\u4EB2", "\u723B\u753B", "", "\u4E16\u5E94", "\u4F0F\u795E"];
   for (const title of titles) appendEl(head, "span", "yigua-ly-th", title);
   const body = appendEl(container, "div", "yigua-ly-body");
   for (let index = block.lines.length - 1; index >= 0; index -= 1) {
@@ -1070,13 +1155,6 @@ function renderLiuyaoBody(container, options) {
       nayin.value = attr?.nayin ?? "";
       nayin.placeholder = "\u7EB3\u7532";
       nayin.addEventListener("change", () => options.onLineAttr?.(index, { nayin: nayin.value.trim() || void 0 }));
-      if (!hide) {
-        const fucang = appendEl(row, "input", "yigua-ly-fucang-input");
-        fucang.type = "text";
-        fucang.value = attr?.fucang ?? "";
-        fucang.placeholder = "\u4F0F\u795E";
-        fucang.addEventListener("change", () => options.onLineAttr?.(index, { fucang: fucang.value.trim() || void 0 }));
-      }
       appendLineButton(row, options, index, yang);
       appendEl(row, "span", "yigua-ly-dong", dongMark);
       const isShi = block.meta?.shi?.includes(index) === true;
@@ -1085,10 +1163,16 @@ function renderLiuyaoBody(container, options) {
       const btn = appendEl(row, "button", `yigua-shiying-btn${isShi || isYing ? " is-active" : ""}`, label);
       btn.type = "button";
       btn.addEventListener("click", () => options.onShiYing?.(index));
+      if (!hide) {
+        const fucang = appendEl(row, "input", "yigua-ly-fucang-input");
+        fucang.type = "text";
+        fucang.value = attr?.fucang ?? "";
+        fucang.placeholder = "\u4F0F\u795E";
+        fucang.addEventListener("change", () => options.onLineAttr?.(index, { fucang: fucang.value.trim() || void 0 }));
+      }
     } else {
       appendEl(row, "span", "yigua-ly-liushen", attr?.liushen ?? "");
       appendEl(row, "span", "yigua-ly-nayin", formatLiuqinNayin(attr ?? {}));
-      if (!hide) appendEl(row, "span", "yigua-ly-fucang", attr?.fucang ?? "");
       const line = appendEl(row, "div", `yigua-line ${yang ? "is-yang" : "is-yin"}${attr?.dong ? " is-dong" : ""}`);
       appendLineGraphic(line, yang);
       appendEl(row, "span", "yigua-ly-dong", dongMark);
@@ -1096,6 +1180,7 @@ function renderLiuyaoBody(container, options) {
       const isYing = block.meta?.ying?.includes(index) === true;
       const shiYing = isShi && isYing ? "\u4E16\u5E94" : isShi ? "\u4E16" : isYing ? "\u5E94" : "";
       appendEl(row, "span", "yigua-ly-shiying", shiYing);
+      if (!hide) appendEl(row, "span", "yigua-ly-fucang", attr?.fucang ?? "");
     }
   }
 }
@@ -1195,6 +1280,31 @@ function buildCardOptions(block, index, options) {
     onRemove: options.onRemoveBlock ? () => options.onRemoveBlock?.(index) : void 0
   };
 }
+function appendSiZhiBar(container, group, options) {
+  const hasPaiPan = group.some((block) => block.mode === "meihua" || block.mode === "liuyao");
+  if (!hasPaiPan) return;
+  const sizhi = options.sizhi;
+  const has = Boolean(sizhi && (sizhi.gongli || sizhi.nongli || sizhi.sizhu || sizhi.xunkong));
+  const editable = options.interactive === true && options.onEditSiZhi !== void 0;
+  if (!has && !editable) return;
+  const bar = container.createDiv({ cls: "yigua-sizhi-bar" });
+  const line1 = [
+    sizhi?.gongli ? `\u516C\u5386 ${sizhi.gongli}` : "",
+    sizhi?.nongli ? `\u519C\u5386 ${sizhi.nongli}` : ""
+  ].filter(Boolean).join(" \xB7 ");
+  const line2 = [
+    sizhi?.sizhu ? `\u56DB\u67F1 ${sizhi.sizhu}` : "",
+    sizhi?.xunkong ? `\u65EC\u7A7A ${sizhi.xunkong}` : ""
+  ].filter(Boolean).join(" \xB7 ");
+  if (line1) bar.createDiv({ cls: "yigua-sizhi-line", text: line1 });
+  if (line2) bar.createDiv({ cls: "yigua-sizhi-line", text: line2 });
+  if (!has) bar.createDiv({ cls: "yigua-sizhi-line is-empty", text: "\u56DB\u503C\u672A\u586B\u5199" });
+  if (editable) {
+    const btn = bar.createEl("button", { cls: "yigua-sizhi-edit", text: has ? "\u7F16\u8F91" : "\u586B\u5199" });
+    btn.type = "button";
+    btn.addEventListener("click", () => options.onEditSiZhi?.());
+  }
+}
 function renderGuaGroup(container, group, options) {
   container.replaceChildren();
   container.classList.add("yigua-codeblock");
@@ -1207,6 +1317,7 @@ function renderGuaGroup(container, group, options) {
     button.type = "button";
     button.addEventListener("click", () => options.onAddBlock?.());
   }
+  appendSiZhiBar(container, group, options);
   const groupEl = container.createDiv({ cls: "yigua-group" });
   groupEl.style.setProperty("--yigua-card-scale", String(options.cardScale ?? 1));
   group.forEach((block, index) => {
@@ -1266,8 +1377,58 @@ var GuaPickerModal = class extends import_obsidian2.Modal {
   }
 };
 
+// src/app/sizhi-modal.ts
+var import_obsidian3 = require("obsidian");
+var FIELDS = [
+  ["gongli", "\u516C\u5386", "\u5982 2026-12-08 22:52"],
+  ["nongli", "\u519C\u5386", "\u5982 \u4E19\u5348\u5E74\u5341\u6708\u4E09\u5341\u65E5\u4EA5\u65F6"],
+  ["sizhu", "\u56DB\u67F1", "\u5982 \u4E19\u5348 \u5E9A\u5B50 \u4E19\u8FB0 \u5DF1\u4EA5"],
+  ["xunkong", "\u65EC\u7A7A", "\u5982 \u5BC5\u536F"]
+];
+var SiZhiModal = class extends import_obsidian3.Modal {
+  constructor(app, initial, onSave) {
+    super(app);
+    this.initial = initial;
+    this.onSave = onSave;
+    this.inputs = /* @__PURE__ */ new Map();
+  }
+  onOpen() {
+    this.titleEl.setText("\u56DB\u503C");
+    for (const [key, label, placeholder] of FIELDS) {
+      const row = this.contentEl.createDiv({ cls: "yigua-sizhi-row" });
+      row.createEl("label", { text: label, attr: { for: `yigua-sizhi-${key}` } });
+      const input = row.createEl("input", {
+        cls: "yigua-sizhi-input",
+        attr: { type: "text", placeholder, id: `yigua-sizhi-${key}` }
+      });
+      input.value = this.initial?.[key] ?? "";
+      this.inputs.set(key, input);
+    }
+    const footer = this.contentEl.createDiv({ cls: "yigua-sizhi-buttons" });
+    const cancel = footer.createEl("button", { text: "\u53D6\u6D88" });
+    cancel.type = "button";
+    cancel.addEventListener("click", () => this.close());
+    const ok = footer.createEl("button", { text: "\u4FDD\u5B58", cls: "mod-cta" });
+    ok.type = "button";
+    ok.addEventListener("click", () => {
+      const next = {};
+      for (const [key] of FIELDS) {
+        const value = this.inputs.get(key)?.value.trim() ?? "";
+        if (value) next[key] = value;
+      }
+      const has = Object.keys(next).length > 0;
+      this.onSave(has ? next : void 0);
+      this.close();
+    });
+  }
+  onClose() {
+    this.contentEl.empty();
+    this.inputs.clear();
+  }
+};
+
 // src/app/codeblock.ts
-var ConfirmDeleteModal = class extends import_obsidian3.Modal {
+var ConfirmDeleteModal = class extends import_obsidian4.Modal {
   constructor(app, onConfirm) {
     super(app);
     this.onConfirm = onConfirm;
@@ -1292,7 +1453,7 @@ var ConfirmDeleteModal = class extends import_obsidian3.Modal {
 };
 function registerGuaCodeBlock(plugin, writeback, getCardScale) {
   plugin.registerMarkdownCodeBlockProcessor("yigua", (source, el, context) => {
-    const child = new import_obsidian3.MarkdownRenderChild(el);
+    const child = new import_obsidian4.MarkdownRenderChild(el);
     context.addChild(child);
     const parsed = parseGroupSource(source);
     if (!parsed.ok) {
@@ -1301,6 +1462,7 @@ function registerGuaCodeBlock(plugin, writeback, getCardScale) {
       return;
     }
     let blocks = parsed.blocks;
+    let sizhi = parsed.sizhi;
     let currentSource = source;
     let selectedBlock = null;
     let selectedLine = null;
@@ -1317,6 +1479,13 @@ function registerGuaCodeBlock(plugin, writeback, getCardScale) {
       renderGuaGroup(el, blocks, {
         interactive: true,
         cardScale: getCardScale?.(),
+        sizhi,
+        onEditSiZhi: () => {
+          if (pending) return;
+          new SiZhiModal(plugin.app, sizhi, (next) => {
+            void commitGroup(blocks, next);
+          }).open();
+        },
         selectedBlock,
         selectedLine,
         pending,
@@ -1375,7 +1544,7 @@ function registerGuaCodeBlock(plugin, writeback, getCardScale) {
             const next = setBlockLineAttr(target, lineIndex, merged);
             void commitGroup(replaceGroupBlock(blocks, index, next));
           } catch (error) {
-            new import_obsidian3.Notice(error instanceof Error ? error.message : String(error));
+            new import_obsidian4.Notice(error instanceof Error ? error.message : String(error));
           }
         },
         onShiYing: (index, lineIndex) => {
@@ -1386,7 +1555,7 @@ function registerGuaCodeBlock(plugin, writeback, getCardScale) {
             const next = cycleShiYing(target, lineIndex);
             void commitGroup(replaceGroupBlock(blocks, index, next));
           } catch (error) {
-            new import_obsidian3.Notice(error instanceof Error ? error.message : String(error));
+            new import_obsidian4.Notice(error instanceof Error ? error.message : String(error));
           }
         },
         onModeChange: (index, mode) => {
@@ -1397,7 +1566,7 @@ function registerGuaCodeBlock(plugin, writeback, getCardScale) {
             const next = setGuaMode(target, mode);
             void commitGroup(replaceGroupBlock(blocks, index, next));
           } catch (error) {
-            new import_obsidian3.Notice(error instanceof Error ? error.message : String(error));
+            new import_obsidian4.Notice(error instanceof Error ? error.message : String(error));
             draw();
           }
         },
@@ -1409,11 +1578,11 @@ function registerGuaCodeBlock(plugin, writeback, getCardScale) {
             const next = deriveGroupBlock(blocks, index);
             const hasDong = (target.lineAttrs ?? []).some((attr) => attr.dong === true);
             if (target.mode === "meihua" && !hasDong) {
-              new import_obsidian3.Notice("\u672A\u8BBE\u52A8\u723B\uFF0C\u5DF2\u4EC5\u751F\u6210\u4E92\u5366\u3002");
+              new import_obsidian4.Notice("\u672A\u8BBE\u52A8\u723B\uFF0C\u5DF2\u4EC5\u751F\u6210\u4E92\u5366\u3002");
             }
             void commitGroup(next);
           } catch (error) {
-            new import_obsidian3.Notice(error instanceof Error ? error.message : String(error));
+            new import_obsidian4.Notice(error instanceof Error ? error.message : String(error));
           }
         },
         onRemoveBlock: (index) => {
@@ -1427,27 +1596,28 @@ function registerGuaCodeBlock(plugin, writeback, getCardScale) {
           try {
             void commitGroup(removeGroupBlock(blocks, index));
           } catch (error) {
-            new import_obsidian3.Notice(error instanceof Error ? error.message : String(error));
+            new import_obsidian4.Notice(error instanceof Error ? error.message : String(error));
           }
         }
       });
     };
-    const commitGroup = async (nextBlocks) => {
+    const commitGroup = async (nextBlocks, nextSizhi = sizhi) => {
       if (pending || destroyed) return;
       const previousSource = currentSource;
-      const nextSource = serializeGroupSource(nextBlocks);
+      const nextSource = serializeGroupSource(nextBlocks, nextSizhi);
       pending = true;
       draw();
       try {
         await writeback.enqueue(context, el, previousSource, nextSource);
         if (destroyed) return;
         blocks = nextBlocks;
+        sizhi = nextSizhi;
         currentSource = nextSource;
         selectedBlock = null;
         selectedLine = null;
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error);
-        new import_obsidian3.Notice(`\u5366\u8C61\u5199\u56DE\u5931\u8D25\uFF1A${message}`);
+        new import_obsidian4.Notice(`\u5366\u8C61\u5199\u56DE\u5931\u8D25\uFF1A${message}`);
       } finally {
         if (!destroyed) {
           pending = false;
@@ -1462,7 +1632,7 @@ function registerGuaCodeBlock(plugin, writeback, getCardScale) {
         await writeback.remove(context, el, currentSource);
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error);
-        new import_obsidian3.Notice(`\u5220\u9664\u5931\u8D25\uFF1A${message}`);
+        new import_obsidian4.Notice(`\u5220\u9664\u5931\u8D25\uFF1A${message}`);
       } finally {
         if (!destroyed) pending = false;
       }
@@ -1485,7 +1655,7 @@ function registerGuaCodeBlock(plugin, writeback, getCardScale) {
 }
 
 // src/app/writeback.ts
-var import_obsidian4 = require("obsidian");
+var import_obsidian5 = require("obsidian");
 var GuaWriteback = class {
   constructor(app) {
     this.app = app;
@@ -1517,9 +1687,9 @@ var GuaWriteback = class {
     const info = context.getSectionInfo(element);
     if (!info) throw new Error("\u65E0\u6CD5\u5B9A\u4F4D\u5366\u8C61\u4EE3\u7801\u5757\uFF0C\u8BF7\u7B49\u5F85\u7B14\u8BB0\u91CD\u65B0\u6E32\u67D3\u540E\u518D\u8BD5\u3002");
     const file = this.app.vault.getAbstractFileByPath(context.sourcePath);
-    if (!(file instanceof import_obsidian4.TFile)) throw new Error(`\u627E\u4E0D\u5230\u6E90\u7B14\u8BB0\uFF1A${context.sourcePath}`);
+    if (!(file instanceof import_obsidian5.TFile)) throw new Error(`\u627E\u4E0D\u5230\u6E90\u7B14\u8BB0\uFF1A${context.sourcePath}`);
     const hint = { lineStart: info.lineStart, lineEnd: info.lineEnd };
-    const markdownViews = this.app.workspace.getLeavesOfType("markdown").map((leaf) => leaf.view).filter((view) => view instanceof import_obsidian4.MarkdownView && view.file?.path === file.path);
+    const markdownViews = this.app.workspace.getLeavesOfType("markdown").map((leaf) => leaf.view).filter((view) => view instanceof import_obsidian5.MarkdownView && view.file?.path === file.path);
     const containingView = markdownViews.find((view) => view.containerEl.contains(element));
     const soleView = markdownViews.length === 1 ? markdownViews[0] : void 0;
     const editorView = containingView ?? soleView;
@@ -1551,9 +1721,9 @@ var GuaWriteback = class {
     const info = context.getSectionInfo(element);
     if (!info) throw new Error("\u65E0\u6CD5\u5B9A\u4F4D\u5366\u8C61\u4EE3\u7801\u5757\uFF0C\u8BF7\u7B49\u5F85\u7B14\u8BB0\u91CD\u65B0\u6E32\u67D3\u540E\u518D\u8BD5\u3002");
     const file = this.app.vault.getAbstractFileByPath(context.sourcePath);
-    if (!(file instanceof import_obsidian4.TFile)) throw new Error(`\u627E\u4E0D\u5230\u6E90\u7B14\u8BB0\uFF1A${context.sourcePath}`);
+    if (!(file instanceof import_obsidian5.TFile)) throw new Error(`\u627E\u4E0D\u5230\u6E90\u7B14\u8BB0\uFF1A${context.sourcePath}`);
     const hint = { lineStart: info.lineStart, lineEnd: info.lineEnd };
-    const markdownViews = this.app.workspace.getLeavesOfType("markdown").map((leaf) => leaf.view).filter((view) => view instanceof import_obsidian4.MarkdownView && view.file?.path === file.path);
+    const markdownViews = this.app.workspace.getLeavesOfType("markdown").map((leaf) => leaf.view).filter((view) => view instanceof import_obsidian5.MarkdownView && view.file?.path === file.path);
     const containingView = markdownViews.find((view) => view.containerEl.contains(element));
     const soleView = markdownViews.length === 1 ? markdownViews[0] : void 0;
     const editorView = containingView ?? soleView;
@@ -1585,9 +1755,9 @@ var GuaWriteback = class {
 };
 
 // src/ui/GuaView.ts
-var import_obsidian5 = require("obsidian");
+var import_obsidian6 = require("obsidian");
 var VIEW_TYPE_GUA = "shushu-workshop-gua";
-var GuaView = class extends import_obsidian5.ItemView {
+var GuaView = class extends import_obsidian6.ItemView {
   constructor(leaf, getMarkdownTarget) {
     super(leaf);
     this.getMarkdownTarget = getMarkdownTarget;
@@ -1681,7 +1851,7 @@ var GuaView = class extends import_obsidian5.ItemView {
     if (!this.selected) return;
     const target = this.getMarkdownTarget();
     if (!target?.file || !target.containerEl.isConnected) {
-      new import_obsidian5.Notice("\u8BF7\u5148\u6253\u5F00\u8981\u63D2\u5165\u5366\u8C61\u7684 Markdown \u7B14\u8BB0\u3002");
+      new import_obsidian6.Notice("\u8BF7\u5148\u6253\u5F00\u8981\u63D2\u5165\u5366\u8C61\u7684 Markdown \u7B14\u8BB0\u3002");
       return;
     }
     const editor = target.editor;
@@ -1691,12 +1861,12 @@ var GuaView = class extends import_obsidian5.ItemView {
     editor.replaceSelection(`${prefix}${markdown}
 `);
     editor.focus();
-    new import_obsidian5.Notice(`\u5DF2\u63D2\u5165\uFF1A${this.selected.name}`);
+    new import_obsidian6.Notice(`\u5DF2\u63D2\u5165\uFF1A${this.selected.name}`);
   }
 };
 
 // src/app/settings.ts
-var import_obsidian6 = require("obsidian");
+var import_obsidian7 = require("obsidian");
 
 // src/core/settings.ts
 var MIN_CARD_SCALE = 0.5;
@@ -1713,7 +1883,7 @@ function normalizeCardScale(value) {
 var DEFAULT_SETTINGS = {
   cardScale: DEFAULT_CARD_SCALE
 };
-var ShushuWorkshopSettingTab = class extends import_obsidian6.PluginSettingTab {
+var ShushuWorkshopSettingTab = class extends import_obsidian7.PluginSettingTab {
   constructor(app, plugin) {
     super(app, plugin);
     this.plugin = plugin;
@@ -1724,7 +1894,7 @@ var ShushuWorkshopSettingTab = class extends import_obsidian6.PluginSettingTab {
     containerEl.createEl("h2", { text: "\u5366\u8C61\u5361\u7247" });
     const scale = normalizeCardScale(this.plugin.settings.cardScale);
     const valueEl = containerEl.createDiv({ text: `${scale.toFixed(2)}\xD7` });
-    new import_obsidian6.Setting(containerEl).setName("\u5361\u7247\u7F29\u653E").setDesc("\u8C03\u8282\u5366\u8C61\u5361\u7247\u7684\u6574\u4F53\u5927\u5C0F\uFF1B\u8C03\u5C0F\u540E\u53EF\u5728\u4E00\u6392\u5185\u5E76\u6392\u66F4\u591A\u5366\uFF08\u5982 0.7 \u5DE6\u53F3\u7EA6\u4E00\u6392 8 \u4E2A\uFF09\u3002").addSlider((slider) => {
+    new import_obsidian7.Setting(containerEl).setName("\u5361\u7247\u7F29\u653E").setDesc("\u8C03\u8282\u5366\u8C61\u5361\u7247\u7684\u6574\u4F53\u5927\u5C0F\uFF1B\u8C03\u5C0F\u540E\u53EF\u5728\u4E00\u6392\u5185\u5E76\u6392\u66F4\u591A\u5366\uFF08\u5982 0.7 \u5DE6\u53F3\u7EA6\u4E00\u6392 8 \u4E2A\uFF09\u3002").addSlider((slider) => {
       slider.setLimits(MIN_CARD_SCALE, MAX_CARD_SCALE, 0.05).setValue(scale).setDynamicTooltip().onChange(async (next) => {
         const normalized = normalizeCardScale(next);
         this.plugin.settings.cardScale = normalized;
@@ -1736,7 +1906,7 @@ var ShushuWorkshopSettingTab = class extends import_obsidian6.PluginSettingTab {
 };
 
 // src/main.ts
-var ShushuWorkshopPlugin = class extends import_obsidian7.Plugin {
+var ShushuWorkshopPlugin = class extends import_obsidian8.Plugin {
   constructor() {
     super(...arguments);
     this.lastMarkdownView = null;
@@ -1745,10 +1915,10 @@ var ShushuWorkshopPlugin = class extends import_obsidian7.Plugin {
   async onload() {
     Object.assign(this.settings, await this.loadData());
     this.writeback = new GuaWriteback(this.app);
-    this.lastMarkdownView = this.app.workspace.getActiveViewOfType(import_obsidian7.MarkdownView);
+    this.lastMarkdownView = this.app.workspace.getActiveViewOfType(import_obsidian8.MarkdownView);
     this.registerView(VIEW_TYPE_GUA, (leaf) => new GuaView(leaf, () => this.getMarkdownTarget()));
     this.registerEvent(this.app.workspace.on("active-leaf-change", (leaf) => {
-      if (leaf?.view instanceof import_obsidian7.MarkdownView) this.lastMarkdownView = leaf.view;
+      if (leaf?.view instanceof import_obsidian8.MarkdownView) this.lastMarkdownView = leaf.view;
     }));
     registerGuaCodeBlock(this, this.writeback, () => this.settings.cardScale);
     this.addSettingTab(new ShushuWorkshopSettingTab(this.app, this));
@@ -1772,7 +1942,7 @@ var ShushuWorkshopPlugin = class extends import_obsidian7.Plugin {
     if (this.lastMarkdownView?.file && this.lastMarkdownView.containerEl.isConnected) {
       return this.lastMarkdownView;
     }
-    const active = this.app.workspace.getActiveViewOfType(import_obsidian7.MarkdownView);
+    const active = this.app.workspace.getActiveViewOfType(import_obsidian8.MarkdownView);
     return active?.file ? active : null;
   }
   async activateGuaView() {
@@ -1783,7 +1953,7 @@ var ShushuWorkshopPlugin = class extends import_obsidian7.Plugin {
     }
     const leaf = this.app.workspace.getRightLeaf(false);
     if (!leaf) {
-      new import_obsidian7.Notice("\u65E0\u6CD5\u6253\u5F00\u53F3\u4FA7\u5366\u8C61\u9762\u677F\u3002");
+      new import_obsidian8.Notice("\u65E0\u6CD5\u6253\u5F00\u53F3\u4FA7\u5366\u8C61\u9762\u677F\u3002");
       return;
     }
     await leaf.setViewState({ type: VIEW_TYPE_GUA, active: false });

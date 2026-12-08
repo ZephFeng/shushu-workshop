@@ -156,10 +156,10 @@ function renderLiuyaoBody(container: HTMLElement, options: GuaRenderOptions): vo
   const titles = editing
     ? hide
       ? ["六神", "六亲", "纳甲", "爻画", "动", "世应"]
-      : ["六神", "六亲", "纳甲", "伏神", "爻画", "动", "世应"]
+      : ["六神", "六亲", "纳甲", "爻画", "动", "世应", "伏神"]
     : hide
       ? ["六神", "六亲", "爻画", "", "世应"]
-      : ["六神", "六亲", "伏神", "爻画", "", "世应"];
+      : ["六神", "六亲", "爻画", "", "世应", "伏神"];
   for (const title of titles) appendEl(head, "span", "yigua-ly-th", title);
 
   const body = appendEl(container, "div", "yigua-ly-body");
@@ -178,13 +178,6 @@ function renderLiuyaoBody(container: HTMLElement, options: GuaRenderOptions): vo
       nayin.value = attr?.nayin ?? "";
       nayin.placeholder = "纳甲";
       nayin.addEventListener("change", () => options.onLineAttr?.(index, { nayin: nayin.value.trim() || undefined }));
-      if (!hide) {
-        const fucang = appendEl(row, "input", "yigua-ly-fucang-input");
-        fucang.type = "text";
-        fucang.value = attr?.fucang ?? "";
-        fucang.placeholder = "伏神";
-        fucang.addEventListener("change", () => options.onLineAttr?.(index, { fucang: fucang.value.trim() || undefined }));
-      }
       appendLineButton(row, options, index, yang);
       appendEl(row, "span", "yigua-ly-dong", dongMark);
       // 世应：单格按钮，点击在 空→世→应→空 间循环。
@@ -194,10 +187,16 @@ function renderLiuyaoBody(container: HTMLElement, options: GuaRenderOptions): vo
       const btn = appendEl(row, "button", `yigua-shiying-btn${isShi || isYing ? " is-active" : ""}`, label);
       btn.type = "button";
       btn.addEventListener("click", () => options.onShiYing?.(index));
+      if (!hide) {
+        const fucang = appendEl(row, "input", "yigua-ly-fucang-input");
+        fucang.type = "text";
+        fucang.value = attr?.fucang ?? "";
+        fucang.placeholder = "伏神";
+        fucang.addEventListener("change", () => options.onLineAttr?.(index, { fucang: fucang.value.trim() || undefined }));
+      }
     } else {
       appendEl(row, "span", "yigua-ly-liushen", attr?.liushen ?? "");
       appendEl(row, "span", "yigua-ly-nayin", formatLiuqinNayin(attr ?? {}));
-      if (!hide) appendEl(row, "span", "yigua-ly-fucang", attr?.fucang ?? "");
       const line = appendEl(row, "div", `yigua-line ${yang ? "is-yang" : "is-yin"}${attr?.dong ? " is-dong" : ""}`);
       appendLineGraphic(line, yang);
       appendEl(row, "span", "yigua-ly-dong", dongMark);
@@ -205,6 +204,7 @@ function renderLiuyaoBody(container: HTMLElement, options: GuaRenderOptions): vo
       const isYing = block.meta?.ying?.includes(index) === true;
       const shiYing = isShi && isYing ? "世应" : isShi ? "世" : isYing ? "应" : "";
       appendEl(row, "span", "yigua-ly-shiying", shiYing);
+      if (!hide) appendEl(row, "span", "yigua-ly-fucang", attr?.fucang ?? "");
     }
   }
 }

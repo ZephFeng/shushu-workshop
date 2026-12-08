@@ -1,4 +1,4 @@
-import { hasLineAttr, type GuaLineAttr, type GuaMeta } from "./attrs";
+import { hasLineAttr, SI_ZHI_KEYS, type GuaLineAttr, type GuaMeta, type GuaSiZhi } from "./attrs";
 import { lineName } from "./gua";
 
 export interface YamlBlock {
@@ -69,8 +69,8 @@ function parseInlineMap(text: string): Record<string, unknown> | null {
  * optional meta mapping and a yao list of per-line attribute mappings.
  * Return null when the shape is not understood, so callers fail closed.
  */
-export function parseYamlGroup(source: string): Record<string, unknown>[] | null {
-  const lines = splitLines(source);
+/** Parse a bare list of gua items (legacy top-level list shape). */
+function parseItemList(lines: readonly SourceLine[]): Record<string, unknown>[] | null {
   if (lines.length === 0) return null;
 
   const blocks: Record<string, unknown>[] = [];
@@ -160,6 +160,72 @@ export function parseYamlGroup(source: string): Record<string, unknown>[] | null
   return blocks;
 }
 
+export function parseYamlGroup(source: string): Record<string, unknown>[] | null {
+  return parseItemList(splitLines(source));
+}
+
+export interface YamlDocument {
+  readonly gua: Record<string, unknown>[];
+  readonly sizhi: Record<string, unknown> | null;
+}
+
+/**
+ * Parse either shape: a bare gua list (legacy) or a top-level map with `gua:`
+ * and an optional `sizhi:` section. Return null when the shape is unknown.
+ */
+export function parseYamlDocument(source: string): YamlDocument | null {
+  const lines = splitLines(source);
+  if (lines.length === 0) return null;
+  if (lines[0]?.text.startsWith("- ")) {
+    const gua = parseItemList(lines);
+    return gua ? { gua, sizhi: null } : null;
+  }
+
+  let gua: Record<string, unknown>[] | null = null;
+  let sizhi: Record<string, unknown> | null = null;
+  let section: "gua" | "sizhi" | null = null;
+  let sectionLines: SourceLine[] = [];
+
+  const flush = (): boolean => {
+    if (section === "gua") {
+      const items = parseItemList(
+        sectionLines.map((line) => ({ indent: line.indent - 2, text: line.text })),
+      );
+      if (!items) return false;
+      gua = items;
+    } else if (section === "sizhi") {
+      const map: Record<string, unknown> = {};
+      for (const line of sectionLines) {
+        if (line.indent !== 2) return false;
+        const pair = splitKeyValue(line.text);
+        if (!pair) return false;
+        map[pair.key] = pair.value;
+      }
+      sizhi = map;
+    }
+    return true;
+  };
+
+  for (const line of lines) {
+    if (line.indent === 0) {
+      if (!flush()) return null;
+      section = null;
+      sectionLines = [];
+      const pair = splitKeyValue(line.text);
+      if (!pair || pair.value !== null) return null;
+      if (pair.key === "gua") section = "gua";
+      else if (pair.key === "sizhi") section = "sizhi";
+      else return null;
+      continue;
+    }
+    if (!section) return null;
+    sectionLines.push(line);
+  }
+  if (!flush()) return null;
+  if (!gua) return null;
+  return { gua, sizhi };
+}
+
 function quote(value: string): string {
   return `"${value.replace(/\\/g, "\\\\").replace(/"/g, '\\"')}"`;
 }
@@ -182,8 +248,8 @@ function yaoEntries(attr: GuaLineAttr): ReadonlyArray<readonly [string, string]>
   return entries;
 }
 
-/** Serialize one gua group into the YAML subset. */
-export function serializeGroupYaml(blocks: readonly YamlBlock[]): string {
+/** Serialize gua items at the legacy top-level list indentation. */
+function serializeItemRows(blocks: readonly YamlBlock[]): string[] {
   const rows: string[] = [];
   for (const block of blocks) {
     rows.push(`- lines: ${quote(block.lines)}`);
@@ -218,5 +284,28 @@ export function serializeGroupYaml(blocks: readonly YamlBlock[]): string {
       }
     }
   }
+  return rows;
+}
+
+function serializeSiZhiRows(sizhi: GuaSiZhi): string[] {
+  const rows: string[] = [];
+  for (const key of SI_ZHI_KEYS) {
+    const value = sizhi[key];
+    if (value) rows.push(`  ${key}: ${quote(value)}`);
+  }
+  return rows;
+}
+
+/** Serialize one gua group. With sizhi, emit the top-level map shape (sizhi + gua). */
+export function serializeGroupYaml(blocks: readonly YamlBlock[], sizhi?: GuaSiZhi | null): string {
+  if (!sizhi) return serializeItemRows(blocks).join("\n");
+  const rows: string[] = [];
+  const sizhiRows = serializeSiZhiRows(sizhi);
+  if (sizhiRows.length > 0) {
+    rows.push("sizhi:");
+    rows.push(...sizhiRows);
+  }
+  rows.push("gua:");
+  for (const row of serializeItemRows(blocks)) rows.push(`  ${row}`);
   return rows.join("\n");
 }

@@ -84,14 +84,20 @@
   display: flex;
   flex-wrap: wrap;
   align-items: stretch;
-  gap: 0.7rem;
+  gap: 0.55rem;
   width: 100%;
+  box-sizing: border-box;
+  padding: 0.6rem;
+  background: var(--background-secondary);
+  border: 1px solid var(--background-modifier-border);
+  border-radius: var(--radius-m);
 }
 
 .yigua-codeblock {
   max-width: 100%;
 }
 
+/* 单卡不再有边框：整组共享 .yigua-group 外框，卡片只留内部间距 */
 .yigua-gua-card {
   position: relative;
   display: flex;
@@ -100,22 +106,22 @@
   zoom: var(--yigua-card-scale, 1);
   max-width: 100%;
   box-sizing: border-box;
-  margin: 0.35rem;
-  padding: 0.75rem;
+  margin: 0.15rem;
+  padding: 0.5rem;
   color: var(--text-normal);
-  background: var(--background-primary);
-  border: 1px solid var(--background-modifier-border);
+  background: transparent;
+  border: 1px solid transparent;
   border-radius: var(--radius-m);
-  transition: border-color 120ms ease, box-shadow 120ms ease;
+  transition: background 120ms ease;
 }
 
 .yigua-gua-card.mode-liuyao {
-  width: 20rem;
+  width: 18rem;
 }
 
 /* 变卦/互卦不装伏藏：隐藏伏列并回落到原宽度，并排时不留空列 */
 .yigua-gua-card.mode-liuyao.hide-fucang {
-  width: 18rem;
+  width: 14.5rem;
 }
 
 .yigua-sides {
@@ -150,11 +156,26 @@
   display: block;
   width: 100%;
   margin: 0;
+  padding: 0.75rem;
+  background: var(--background-primary);
+  border: 1px solid var(--background-modifier-border);
+  border-radius: var(--radius-m);
 }
 
+/* 选中态：背景高亮 + 左侧色条（不再用卡片描边，避免看起来像单卡外框） */
 .yigua-gua-card.is-selected {
-  border-color: var(--interactive-accent);
-  box-shadow: 0 0 0 1px var(--interactive-accent);
+  background: var(--background-modifier-hover);
+}
+
+.yigua-gua-card.is-selected::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 0.4rem;
+  bottom: 0.4rem;
+  width: 3px;
+  border-radius: 2px;
+  background: var(--interactive-accent);
 }
 
 .yigua-gua-card.is-pending {
@@ -341,7 +362,8 @@
 .yigua-ly-head,
 .yigua-ly-row {
   display: grid;
-  grid-template-columns: 2.6rem 5rem 3.2rem 2.8rem 1rem minmax(0, 1fr);
+  /* 全部固定列宽：无伏卡去掉末列后，前段列宽与本卦完全一致，两卡逐列对齐 */
+  grid-template-columns: 2.3rem 4.4rem 3.6rem 0.8rem 1.4rem 3.3rem;
   gap: 0.25rem;
   align-items: center;
 }
@@ -430,27 +452,27 @@
 
 /* 六爻交互态：加宽卡片，改为 6 列可编辑布局（阅读态保持 5 列纯展示） */
 .yigua-gua-card.mode-liuyao.is-interactive {
-  width: 24rem;
+  width: 20rem;
 }
 
 .yigua-gua-card.mode-liuyao.is-interactive.hide-fucang {
-  width: 21rem;
+  width: 16.5rem;
 }
 
 .yigua-ly-head.is-editing,
 .yigua-ly-row.is-editing {
-  grid-template-columns: 2.8rem 2.8rem 3rem 3.2rem 2.8rem 1rem minmax(0, 1fr);
+  grid-template-columns: 2.7rem 2.7rem 3rem 3.6rem 0.9rem 1.4rem 3.3rem;
 }
 
-/* 隐藏伏列（变卦/互卦）时回落到原 5/6 列布局 */
+/* 隐藏伏列（变卦/互卦）：仅去掉末位伏列，前段列宽与本卦完全一致 */
 .yigua-ly-head.hide-fucang,
 .yigua-ly-row.hide-fucang {
-  grid-template-columns: 3rem 6rem 4rem 1.5rem minmax(0, 1fr);
+  grid-template-columns: 2.3rem 4.4rem 3.6rem 0.8rem 1.4rem;
 }
 
 .yigua-ly-head.is-editing.hide-fucang,
 .yigua-ly-row.is-editing.hide-fucang {
-  grid-template-columns: 3.2rem 3.2rem 3.5rem 3.5rem 1.2rem 1.5rem;
+  grid-template-columns: 2.7rem 2.7rem 3rem 3.6rem 0.9rem 1.4rem;
 }
 
 /* 纯文本选择器：无边框背景，hover 才显示淡背景提示可点。
@@ -663,4 +685,71 @@
   .yigua-line {
     flex-basis: 5.5rem;
   }
+}
+
+/* 组级四值栏：位于「添加卦象」下方、卦卡上方 */
+.yigua-sizhi-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.2rem 0.75rem;
+  width: 100%;
+  box-sizing: border-box;
+  margin-bottom: 0.45rem;
+  padding: 0.35rem 0.5rem;
+  color: var(--text-muted);
+  font-size: var(--font-ui-smaller);
+  background: var(--background-primary);
+  border: 1px solid var(--background-modifier-border);
+  border-radius: var(--radius-s);
+}
+
+.yigua-sizhi-line {
+  line-height: 1.5;
+}
+
+.yigua-sizhi-line.is-empty {
+  color: var(--text-faint);
+}
+
+.yigua-sizhi-edit {
+  margin-left: auto;
+  padding: 0.05rem 0.4rem;
+  color: var(--text-faint);
+  font-size: var(--font-ui-smaller);
+  background: transparent;
+  border: 1px solid var(--background-modifier-border);
+  border-radius: var(--radius-s);
+  box-shadow: none;
+}
+
+.yigua-sizhi-edit:hover {
+  color: var(--interactive-accent);
+  border-color: var(--interactive-accent);
+}
+
+/* 四值编辑弹窗 */
+.yigua-sizhi-row {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0.4rem 0;
+}
+
+.yigua-sizhi-row label {
+  flex: 0 0 3rem;
+  color: var(--text-muted);
+  font-size: var(--font-ui-small);
+}
+
+.yigua-sizhi-input {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.yigua-sizhi-buttons {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.5rem;
+  margin-top: 0.8rem;
 }

@@ -1,11 +1,13 @@
 import {
   normalizeLineAttr,
   normalizeMeta,
+  normalizeSiZhi,
   type GuaLineAttr,
   type GuaMeta,
+  type GuaSiZhi,
 } from "./attrs";
 import { isValidGuaLines, lineName, toggleGuaLine } from "./gua";
-import { parseYamlGroup, serializeGroupYaml } from "./yaml";
+import { parseYamlDocument, serializeGroupYaml } from "./yaml";
 
 export type GuaMode = "liuyao" | "meihua";
 
@@ -29,7 +31,7 @@ export type ParseBlockResult =
   | { readonly ok: false; readonly error: string };
 
 export type ParseGroupResult =
-  | { readonly ok: true; readonly blocks: readonly GuaBlock[] }
+  | { readonly ok: true; readonly blocks: readonly GuaBlock[]; readonly sizhi?: GuaSiZhi }
   | { readonly ok: false; readonly error: string };
 
 export type ReplaceBlockResult =
@@ -168,7 +170,7 @@ export function serializeBlockSource(block: GuaBlock): string {
   return serializeGroupSource([block]);
 }
 
-export function serializeGroupSource(blocks: readonly GuaBlock[]): string {
+export function serializeGroupSource(blocks: readonly GuaBlock[], sizhi?: GuaSiZhi): string {
   if (blocks.length === 0) throw new Error("一个卦象组至少需要一个卦。");
   for (const block of blocks) {
     if (!isValidGuaLines(block.lines)) throw new Error("爻数据必须是三位或六位阴阳数据。");
@@ -176,7 +178,7 @@ export function serializeGroupSource(blocks: readonly GuaBlock[]): string {
       throw new Error("label 说明只能是单行文本。");
     }
   }
-  return serializeGroupYaml(blocks);
+  return serializeGroupYaml(blocks, sizhi);
 }
 
 export function toYiguaMarkdown(block: GuaBlock): string {
@@ -290,12 +292,12 @@ const ALLOWED_BLOCK_KEYS = new Set([
 ]);
 
 function parseYamlGroupSource(source: string): ParseGroupResult {
-  const raw = parseYamlGroup(source);
-  if (!raw) return { ok: false, error: "YAML 内容无法解析。" };
+  const doc = parseYamlDocument(source);
+  if (!doc) return { ok: false, error: "YAML 内容无法解析。" };
 
   const blocks: GuaBlock[] = [];
-  for (let index = 0; index < raw.length; index += 1) {
-    const item = raw[index];
+  for (let index = 0; index < doc.gua.length; index += 1) {
+    const item = doc.gua[index];
     if (!item) continue;
     for (const key of Object.keys(item)) {
       if (!ALLOWED_BLOCK_KEYS.has(key)) {
@@ -366,13 +368,20 @@ function parseYamlGroupSource(source: string): ParseGroupResult {
       ...(lineAttrs ? { lineAttrs } : {}),
     });
   }
-  return { ok: true, blocks };
+  const sizhi = doc.sizhi ? normalizeSiZhi(doc.sizhi) : null;
+  return {
+    ok: true,
+    blocks,
+    ...(sizhi ? { sizhi } : {}),
+  };
 }
 
 export function parseGroupSource(source: string): ParseGroupResult {
   const rows = source.replace(/\r\n?/g, "\n").split("\n");
   const first = rows.find((row) => row.trim() !== "")?.trim() ?? "";
-  if (first.startsWith("- ")) return parseYamlGroupSource(source);
+  if (first.startsWith("- ") || /^(sizhi|gua)\s*[:：]/.test(first)) {
+    return parseYamlGroupSource(source);
+  }
   return parseLegacyGroupSource(rows);
 }
 
@@ -446,7 +455,7 @@ export function replaceBlockSource(
   const firstInnerRow = innerRows[0];
   if (!firstInnerRow) return { ok: false, error: "代码块内容为空。" };
   const eol = text.slice(openingRow.contentEnd, openingRow.end) || "\n";
-  const canonicalNext = serializeGroupSource(parsed.blocks).split("\n").join(eol);
+  const canonicalNext = serializeGroupSource(parsed.blocks, parsed.sizhi).split("\n").join(eol);
   return {
     ok: true,
     text: `${text.slice(0, firstInnerRow.start)}${canonicalNext}${eol}${text.slice(closingRow.start)}`,

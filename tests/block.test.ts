@@ -308,3 +308,49 @@ describe("世应循环", () => {
     if (parsed.ok) expect(parsed.blocks[0]?.meta?.shi).toEqual([2, 4]);
   });
 });
+
+describe("组级四值", () => {
+  const sizhi = {
+    gongli: "2026-12-08 22:52",
+    nongli: "丙午年十月三十日亥时",
+    sizhu: "丙午 庚子 丙辰 己亥",
+    xunkong: "寅卯",
+  };
+
+  it("顶层 sizhi + gua 往返保留", () => {
+    const block = setBlockLineAttr(enableLiuyao(createGuaBlock("111101")), 0, {
+      liuqin: "妻财",
+      fucang: "妻财子水",
+    });
+    const source = serializeGroupSource([block], sizhi);
+    expect(source).toContain("sizhi:");
+    expect(source).toContain('gongli: "2026-12-08 22:52"');
+    expect(source).toContain("gua:");
+    const parsed = parseGroupSource(source);
+    expect(parsed.ok).toBe(true);
+    if (parsed.ok) {
+      expect(parsed.sizhi).toEqual(sizhi);
+      expect(parsed.blocks[0]?.lineAttrs?.[0]?.fucang).toBe("妻财子水");
+    }
+  });
+
+  it("无四值时仍为旧列表格式且解析不带 sizhi 键", () => {
+    const block = createGuaBlock("111101");
+    expect(serializeGroupSource([block])).toBe('- lines: "111101"');
+    expect(parseGroupSource('- lines: "111101"')).toEqual({ ok: true, blocks: [block] });
+  });
+
+  it("写回时保留四值", () => {
+    const expected = serializeGroupSource([createGuaBlock("111111")], { sizhu: sizhi.sizhu });
+    const next = serializeGroupSource([createGuaBlock("111110")], { sizhu: sizhi.sizhu });
+    const text = "```yigua\n" + expected + "\n```";
+    const result = replaceBlockSource(
+      text,
+      { lineStart: 0, lineEnd: expected.split("\n").length + 1 },
+      expected,
+      next,
+    );
+    expect(result.ok).toBe(true);
+    if (result.ok) expect(result.text).toContain("sizhi:");
+  });
+});

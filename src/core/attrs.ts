@@ -117,3 +117,28 @@ export function lineMarks(
   if (attr?.dong === true) marks.push(yang ? "O" : "X");
   return marks.join(" ");
 }
+
+/** 四值（起卦时间信息），组级、可选；均为自由文本，可留空。 */
+export interface GuaSiZhi {
+  /** 公历，如「2026-12-08 22:52」。 */
+  readonly gongli?: string;
+  /** 农历，如「丙午年十月三十日亥时」。 */
+  readonly nongli?: string;
+  /** 四柱，如「丙午 庚子 丙辰 己亥」。 */
+  readonly sizhu?: string;
+  /** 旬空，如「寅卯」。 */
+  readonly xunkong?: string;
+}
+
+export const SI_ZHI_KEYS = ["gongli", "nongli", "sizhu", "xunkong"] as const;
+
+/** 清洗四值：仅保留非空字符串字段；全部为空时返回 null。 */
+export function normalizeSiZhi(raw: object): GuaSiZhi | null {
+  const record = raw as Record<string, unknown>;
+  const result: Record<string, string> = {};
+  for (const key of SI_ZHI_KEYS) {
+    const value = record[key];
+    if (typeof value === "string" && value.trim() !== "") result[key] = value.trim();
+  }
+  return Object.keys(result).length > 0 ? (result as GuaSiZhi) : null;
+}
