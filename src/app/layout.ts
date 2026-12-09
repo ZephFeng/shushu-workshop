@@ -63,6 +63,17 @@ function buildCardOptions(
   };
 }
 
+function ganZhiGroups(text: string | undefined): string[] {
+  if (!text) return [];
+  return text.split(/\s+/).filter((item) => item.length >= 2);
+}
+
+function formatGongliText(text: string | undefined): string {
+  const match = /^(\d{4})-(\d{2})-(\d{2})\s+(\d{2}):(\d{2})/.exec(text?.trim() ?? "");
+  if (!match) return text ?? "";
+  return `${match[1]}年${Number(match[2])}月${Number(match[3])}日 ${match[4]}:${match[5]}`;
+}
+
 function appendSiZhiBar(container: HTMLElement, group: GuaGroup, options: GuaGroupRenderOptions): void {
   // 四值只服务排卦（梅花/六爻）；普通模式仅展示卦，不显示。
   const hasPaiPan = group.some((block) => block.mode === "meihua" || block.mode === "liuyao");
@@ -74,17 +85,30 @@ function appendSiZhiBar(container: HTMLElement, group: GuaGroup, options: GuaGro
   if (!has && !editable) return;
 
   const bar = container.createDiv({ cls: "yigua-sizhi-bar" });
-  const line1 = [
-    sizhi?.gongli ? `公历 ${sizhi.gongli}` : "",
-    sizhi?.nongli ? `农历 ${sizhi.nongli}` : "",
-  ].filter(Boolean).join(" · ");
-  const line2 = [
-    sizhi?.sizhu ? `四柱 ${sizhi.sizhu}` : "",
-    sizhi?.xunkong ? `旬空 ${sizhi.xunkong}` : "",
-  ].filter(Boolean).join(" · ");
-  if (line1) bar.createDiv({ cls: "yigua-sizhi-line", text: line1 });
-  if (line2) bar.createDiv({ cls: "yigua-sizhi-line", text: line2 });
-  if (!has) bar.createDiv({ cls: "yigua-sizhi-line is-empty", text: "四值未填写" });
+  const addRow = (label: string, value: string): void => {
+    bar.createDiv({ cls: "yigua-sizhi-label", text: label });
+    bar.createDiv({ cls: "yigua-sizhi-value", text: value });
+  };
+  addRow("公历", sizhi?.gongli ? formatGongliText(sizhi.gongli) : "未填写");
+  addRow("农历", sizhi?.nongli ?? "未填写");
+
+  // 四柱：四列，每列干（上）/ 支（下）竖排。
+  const bazi = ganZhiGroups(sizhi?.sizhu);
+  bar.createDiv({ cls: "yigua-sizhi-label", text: "四柱" });
+  const baziCols = bar.createDiv({ cls: "yigua-sizhi-cols" });
+  if (bazi.length === 0) baziCols.createDiv({ cls: "yigua-sizhi-empty", text: "未填写" });
+  for (const item of bazi) {
+    const col = baziCols.createDiv({ cls: "yigua-sizhi-col" });
+    col.createDiv({ text: item[0] ?? "" });
+    col.createDiv({ text: item[1] ?? "" });
+  }
+
+  const xunkong = ganZhiGroups(sizhi?.xunkong);
+  bar.createDiv({ cls: "yigua-sizhi-label", text: "旬空" });
+  const xunkongCols = bar.createDiv({ cls: "yigua-sizhi-cols" });
+  if (xunkong.length === 0) xunkongCols.createDiv({ cls: "yigua-sizhi-empty", text: "未填写" });
+  for (const item of xunkong) xunkongCols.createDiv({ cls: "yigua-sizhi-col", text: item });
+
   if (editable) {
     const btn = bar.createEl("button", { cls: "yigua-sizhi-edit", text: has ? "编辑" : "填写" });
     btn.type = "button";
