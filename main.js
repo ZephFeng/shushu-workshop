@@ -1012,6 +1012,9 @@ function meihuaYongSide(block) {
   return moving < 3 ? "lower" : "upper";
 }
 var DERIVED_LABELS = /* @__PURE__ */ new Set(["\u4E92\u5366", "\u53D8\u5366"]);
+function isDerivedLabel(label) {
+  return label !== void 0 && DERIVED_LABELS.has(label);
+}
 function deriveCard(lines, mode, label) {
   return { ...setGuaMode(createGuaBlock(lines), mode), label };
 }
@@ -1188,20 +1191,7 @@ function renderFooter(container, options) {
   if (!options.interactive) return;
   const { block } = options;
   const footer = appendEl(container, "div", "yigua-gua-footer");
-  if (options.onModeChange) {
-    const select = appendEl(footer, "select", "yigua-mode-select");
-    const modes = [["", "\u666E\u901A"], ["meihua", "\u6885\u82B1"], ["liuyao", "\u516D\u723B"]];
-    for (const [value, text2] of modes) {
-      const option = appendEl(select, "option", void 0, text2);
-      option.value = value;
-      if ((block.mode ?? "") === value) option.selected = true;
-    }
-    select.addEventListener("change", () => {
-      const value = select.value;
-      options.onModeChange?.(value === "" ? void 0 : value);
-    });
-  }
-  const canDerive = (block.mode === "meihua" || block.mode === "liuyao") && block.lines.length === 6;
+  const canDerive = (block.mode === "meihua" || block.mode === "liuyao") && block.lines.length === 6 && !isDerivedLabel(block.label);
   if (options.onDerive && canDerive) {
     const derive = appendEl(footer, "button", "yigua-action-button", "\u6D3E\u751F");
     derive.type = "button";
@@ -1275,7 +1265,6 @@ function buildCardOptions(block, index, options) {
     onNoteChange: options.onNoteChange ? (lineIndex, text2) => options.onNoteChange?.(index, lineIndex, text2) : void 0,
     onLineAttr: options.onLineAttr ? (lineIndex, patch) => options.onLineAttr?.(index, lineIndex, patch) : void 0,
     onShiYing: options.onShiYing ? (lineIndex) => options.onShiYing?.(index, lineIndex) : void 0,
-    onModeChange: options.onModeChange ? (mode) => options.onModeChange?.(index, mode) : void 0,
     onDerive: options.onDeriveBlock ? () => options.onDeriveBlock?.(index) : void 0,
     onRemove: options.onRemoveBlock ? () => options.onRemoveBlock?.(index) : void 0
   };
@@ -1328,6 +1317,24 @@ function renderGuaGroup(container, group, options) {
   container.classList.add("yigua-codeblock");
   if (options.interactive && options.onAddBlock) {
     const header = container.createDiv({ cls: "yigua-group-header" });
+    if (options.onModeChange) {
+      const select = header.createEl("select", { cls: "yigua-group-mode-select" });
+      select.setAttribute("aria-label", "\u6574\u7EC4\u6A21\u5F0F");
+      select.disabled = options.pending === true;
+      const modes = [["", "\u666E\u901A"], ["meihua", "\u6885\u82B1"], ["liuyao", "\u516D\u723B"]];
+      let liuyaoOption = null;
+      for (const [value, text2] of modes) {
+        const option = select.createEl("option", { text: text2 });
+        option.value = value;
+        if ((options.mode ?? "") === value) option.selected = true;
+        if (value === "liuyao") liuyaoOption = option;
+      }
+      if (liuyaoOption) liuyaoOption.disabled = !group.every((block) => block.lines.length === 6);
+      select.addEventListener("change", () => {
+        const value = select.value;
+        options.onModeChange?.(value === "" ? void 0 : value);
+      });
+    }
     const button = header.createEl("button", {
       cls: "yigua-group-add-button",
       text: "\u6DFB\u52A0\u5366\u8C61"
@@ -13359,13 +13366,12 @@ function registerGuaCodeBlock(plugin, writeback, getCardScale) {
             new import_obsidian4.Notice(error instanceof Error ? error.message : String(error));
           }
         },
-        onModeChange: (index, mode) => {
+        mode: blocks.find((block) => block.mode)?.mode,
+        onModeChange: (mode) => {
           if (pending) return;
-          const target = blocks[index];
-          if (!target) return;
           try {
-            const next = setGuaMode(target, mode);
-            void commitGroup(replaceGroupBlock(blocks, index, next));
+            const next = blocks.map((block) => setGuaMode(block, mode));
+            void commitGroup(next);
           } catch (error) {
             new import_obsidian4.Notice(error instanceof Error ? error.message : String(error));
             draw();

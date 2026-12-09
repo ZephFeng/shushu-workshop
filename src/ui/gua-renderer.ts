@@ -1,8 +1,8 @@
 import { Menu } from "obsidian";
-import type { GuaBlock, GuaMode } from "../core/block";
+import type { GuaBlock } from "../core/block";
 import { formatLiuqinNayin, LIU_QIN, LIU_SHEN, type LineAttrPatch } from "../core/attrs";
 import { guaFromLines, guaXing, type Wuxing } from "../core/gua";
-import { meihuaYongSide } from "../core/layout";
+import { isDerivedLabel, meihuaYongSide } from "../core/layout";
 
 export interface GuaRenderOptions {
   readonly block: GuaBlock;
@@ -16,7 +16,6 @@ export interface GuaRenderOptions {
   readonly onLineAttr?: (lineIndex: number, patch: LineAttrPatch) => void;
   readonly onShiYing?: (lineIndex: number) => void;
   readonly onDerive?: () => void;
-  readonly onModeChange?: (mode: GuaMode | undefined) => void;
   readonly onRemove?: () => void;
 }
 
@@ -211,21 +210,10 @@ function renderFooter(container: HTMLElement, options: GuaRenderOptions): void {
   if (!options.interactive) return;
   const { block } = options;
   const footer = appendEl(container, "div", "yigua-gua-footer");
-  // 模式切换：当前模式直接显示、点选即切换（识别 + 切换）。
-  if (options.onModeChange) {
-    const select = appendEl(footer, "select", "yigua-mode-select");
-    const modes: ReadonlyArray<readonly [string, string]> = [["", "普通"], ["meihua", "梅花"], ["liuyao", "六爻"]];
-    for (const [value, text] of modes) {
-      const option = appendEl(select, "option", undefined, text);
-      option.value = value;
-      if ((block.mode ?? "") === value) option.selected = true;
-    }
-    select.addEventListener("change", () => {
-      const value = select.value;
-      options.onModeChange?.(value === "" ? undefined : (value as GuaMode));
-    });
-  }
-  const canDerive = (block.mode === "meihua" || block.mode === "liuyao") && block.lines.length === 6;
+  const canDerive =
+    (block.mode === "meihua" || block.mode === "liuyao") &&
+    block.lines.length === 6 &&
+    !isDerivedLabel(block.label);
   if (options.onDerive && canDerive) {
     const derive = appendEl(footer, "button", "yigua-action-button", "派生");
     derive.type = "button";

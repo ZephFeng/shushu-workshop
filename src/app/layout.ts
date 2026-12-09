@@ -16,9 +16,11 @@ export interface GuaGroupRenderOptions {
   readonly onAddBlock?: () => void;
   readonly onLineAttr?: (index: number, lineIndex: number, patch: LineAttrPatch) => void;
   readonly onShiYing?: (index: number, lineIndex: number) => void;
-  readonly onModeChange?: (index: number, mode: GuaMode | undefined) => void;
   readonly onDeriveBlock?: (index: number) => void;
   readonly onRemoveBlock?: (index: number) => void;
+  /** 组级模式（整组统一），切换时应用到所有卦。 */
+  readonly mode?: GuaMode;
+  readonly onModeChange?: (mode: GuaMode | undefined) => void;
   /** 组级四值（起卦时间信息），可选。 */
   readonly sizhi?: GuaSiZhi;
   /** 编辑态点击「四值」按钮。 */
@@ -50,9 +52,6 @@ function buildCardOptions(
       : undefined,
     onShiYing: options.onShiYing
       ? (lineIndex: number) => options.onShiYing?.(index, lineIndex)
-      : undefined,
-    onModeChange: options.onModeChange
-      ? (mode: GuaMode | undefined) => options.onModeChange?.(index, mode)
       : undefined,
     onDerive: options.onDeriveBlock
       ? () => options.onDeriveBlock?.(index)
@@ -131,6 +130,26 @@ export function renderGuaGroup(
 
   if (options.interactive && options.onAddBlock) {
     const header = container.createDiv({ cls: "yigua-group-header" });
+    if (options.onModeChange) {
+      // 组级模式：整组统一，切换时应用到所有卦。
+      const select = header.createEl("select", { cls: "yigua-group-mode-select" });
+      select.setAttribute("aria-label", "整组模式");
+      select.disabled = options.pending === true;
+      const modes: ReadonlyArray<readonly [string, string]> = [["", "普通"], ["meihua", "梅花"], ["liuyao", "六爻"]];
+      let liuyaoOption: HTMLOptionElement | null = null;
+      for (const [value, text] of modes) {
+        const option = select.createEl("option", { text });
+        option.value = value;
+        if ((options.mode ?? "") === value) option.selected = true;
+        if (value === "liuyao") liuyaoOption = option;
+      }
+      // 组内含三爻卦时无法开启六爻。
+      if (liuyaoOption) liuyaoOption.disabled = !group.every((block) => block.lines.length === 6);
+      select.addEventListener("change", () => {
+        const value = select.value;
+        options.onModeChange?.(value === "" ? undefined : (value as GuaMode));
+      });
+    }
     const button = header.createEl("button", {
       cls: "yigua-group-add-button",
       text: "添加卦象",

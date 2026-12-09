@@ -174,13 +174,12 @@ export function registerGuaCodeBlock(
             new Notice(error instanceof Error ? error.message : String(error));
           }
         },
-        onModeChange: (index, mode) => {
+        mode: blocks.find((block) => block.mode)?.mode,
+        onModeChange: (mode) => {
           if (pending) return;
-          const target = blocks[index];
-          if (!target) return;
           try {
-            const next = setGuaMode(target, mode);
-            void commitGroup(replaceGroupBlock(blocks, index, next));
+            const next = blocks.map((block) => setGuaMode(block, mode));
+            void commitGroup(next);
           } catch (error) {
             new Notice(error instanceof Error ? error.message : String(error));
             draw();

@@ -45,6 +45,11 @@ export function meihuaYongSide(block: GuaBlock): "upper" | "lower" | null {
 
 const DERIVED_LABELS: ReadonlySet<string> = new Set(["互卦", "变卦"]);
 
+/** 互卦/变卦是派生卡，不应再显示「派生」。 */
+export function isDerivedLabel(label: string | undefined): boolean {
+  return label !== undefined && DERIVED_LABELS.has(label);
+}
+
 function deriveCard(lines: string, mode: GuaMode, label: string): GuaBlock {
   return { ...setGuaMode(createGuaBlock(lines), mode), label };
 }

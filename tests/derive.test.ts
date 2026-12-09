@@ -6,7 +6,7 @@ import {
   setGuaMode,
   type GuaBlock,
 } from "../src/core/block";
-import { deriveGroupBlock } from "../src/core/layout";
+import { deriveGroupBlock, isDerivedLabel } from "../src/core/layout";
 
 function withDong(block: GuaBlock, index: number): GuaBlock {
   return setBlockLineAttr(block, index, { dong: true });
@@ -86,5 +86,15 @@ describe("派生到卦象组", () => {
   it("普通模式与三爻卦不可派生", () => {
     expect(() => deriveGroupBlock([createGuaBlock("111101")], 0)).toThrow();
     expect(() => deriveGroupBlock([meihua("111")], 0)).toThrow();
+  });
+});
+
+describe("isDerivedLabel", () => {
+  it("互卦/变卦为派生卡；本卦/无标签/自定义标签不是", () => {
+    expect(isDerivedLabel("互卦")).toBe(true);
+    expect(isDerivedLabel("变卦")).toBe(true);
+    expect(isDerivedLabel("本卦")).toBe(false);
+    expect(isDerivedLabel(undefined)).toBe(false);
+    expect(isDerivedLabel("问事业")).toBe(false);
   });
 });
