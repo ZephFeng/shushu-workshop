@@ -1061,7 +1061,7 @@ function appendLineGraphic(parent, yang) {
   appendEl(parent, "span", "yigua-segment yigua-segment-yin");
 }
 function appendTextPicker(parent, values, current, onPick) {
-  const btn = appendEl(parent, "button", `yigua-ly-picker${current ? "" : " is-empty"}`, current ?? "\u2014");
+  const btn = appendEl(parent, "button", `yigua-ly-picker${current ? "" : " is-empty"}`, current ?? "");
   btn.type = "button";
   btn.addEventListener("click", (event) => {
     const menu = new import_obsidian.Menu();
@@ -1139,7 +1139,7 @@ function renderLiuyaoBody(container, options) {
   const editing = options.interactive === true && options.onLineAttr !== void 0;
   const hide = hideFucang(block);
   const head = appendEl(container, "div", editing ? "yigua-ly-head is-editing" : "yigua-ly-head");
-  const titles = editing ? hide ? ["\u516D\u795E", "\u516D\u4EB2", "\u7EB3\u7532", "\u723B\u753B", "\u52A8", "\u4E16\u5E94"] : ["\u516D\u795E", "\u516D\u4EB2", "\u7EB3\u7532", "\u723B\u753B", "\u52A8", "\u4E16\u5E94", "\u4F0F\u795E"] : hide ? ["\u516D\u795E", "\u516D\u4EB2", "\u723B\u753B", "", "\u4E16\u5E94"] : ["\u516D\u795E", "\u516D\u4EB2", "\u723B\u753B", "", "\u4E16\u5E94", "\u4F0F\u795E"];
+  const titles = editing ? hide ? ["\u516D\u795E", "\u516D\u4EB2", "\u7EB3\u7532", "\u723B\u753B", "", "\u4E16\u5E94"] : ["\u516D\u795E", "\u516D\u4EB2", "\u7EB3\u7532", "\u723B\u753B", "", "\u4E16\u5E94", "\u4F0F\u795E"] : hide ? ["\u516D\u795E", "\u516D\u4EB2", "\u723B\u753B", "", "\u4E16\u5E94"] : ["\u516D\u795E", "\u516D\u4EB2", "\u723B\u753B", "", "\u4E16\u5E94", "\u4F0F\u795E"];
   for (const title of titles) appendEl(head, "span", "yigua-ly-th", title);
   const body = appendEl(container, "div", "yigua-ly-body");
   for (let index = block.lines.length - 1; index >= 0; index -= 1) {
@@ -1153,7 +1153,6 @@ function renderLiuyaoBody(container, options) {
       const nayin = appendEl(row, "input", "yigua-ly-nayin-input");
       nayin.type = "text";
       nayin.value = attr?.nayin ?? "";
-      nayin.placeholder = "\u7EB3\u7532";
       nayin.addEventListener("change", () => options.onLineAttr?.(index, { nayin: nayin.value.trim() || void 0 }));
       appendLineButton(row, options, index, yang);
       appendEl(row, "span", "yigua-ly-dong", dongMark);
@@ -1167,7 +1166,6 @@ function renderLiuyaoBody(container, options) {
         const fucang = appendEl(row, "input", "yigua-ly-fucang-input");
         fucang.type = "text";
         fucang.value = attr?.fucang ?? "";
-        fucang.placeholder = "\u4F0F\u795E";
         fucang.addEventListener("change", () => options.onLineAttr?.(index, { fucang: fucang.value.trim() || void 0 }));
       }
     } else {

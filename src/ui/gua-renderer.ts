@@ -54,7 +54,7 @@ function appendTextPicker(
   current: string | undefined,
   onPick: (value: string | undefined) => void,
 ): void {
-  const btn = appendEl(parent, "button", `yigua-ly-picker${current ? "" : " is-empty"}`, current ?? "—");
+  const btn = appendEl(parent, "button", `yigua-ly-picker${current ? "" : " is-empty"}`, current ?? "");
   btn.type = "button";
   btn.addEventListener("click", (event) => {
     const menu = new Menu();
@@ -155,8 +155,8 @@ function renderLiuyaoBody(container: HTMLElement, options: GuaRenderOptions): vo
   const head = appendEl(container, "div", editing ? "yigua-ly-head is-editing" : "yigua-ly-head");
   const titles = editing
     ? hide
-      ? ["六神", "六亲", "纳甲", "爻画", "动", "世应"]
-      : ["六神", "六亲", "纳甲", "爻画", "动", "世应", "伏神"]
+      ? ["六神", "六亲", "纳甲", "爻画", "", "世应"]
+      : ["六神", "六亲", "纳甲", "爻画", "", "世应", "伏神"]
     : hide
       ? ["六神", "六亲", "爻画", "", "世应"]
       : ["六神", "六亲", "爻画", "", "世应", "伏神"];
@@ -176,7 +176,6 @@ function renderLiuyaoBody(container: HTMLElement, options: GuaRenderOptions): vo
       const nayin = appendEl(row, "input", "yigua-ly-nayin-input");
       nayin.type = "text";
       nayin.value = attr?.nayin ?? "";
-      nayin.placeholder = "纳甲";
       nayin.addEventListener("change", () => options.onLineAttr?.(index, { nayin: nayin.value.trim() || undefined }));
       appendLineButton(row, options, index, yang);
       appendEl(row, "span", "yigua-ly-dong", dongMark);
@@ -191,7 +190,6 @@ function renderLiuyaoBody(container: HTMLElement, options: GuaRenderOptions): vo
         const fucang = appendEl(row, "input", "yigua-ly-fucang-input");
         fucang.type = "text";
         fucang.value = attr?.fucang ?? "";
-        fucang.placeholder = "伏神";
         fucang.addEventListener("change", () => options.onLineAttr?.(index, { fucang: fucang.value.trim() || undefined }));
       }
     } else {
