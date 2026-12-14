@@ -15,6 +15,7 @@ export interface GuaRenderOptions {
   readonly onNoteChange?: (index: number, text: string) => void;
   readonly onLineAttr?: (lineIndex: number, patch: LineAttrPatch) => void;
   readonly onShiYing?: (lineIndex: number) => void;
+  readonly onShowText?: () => void;
   readonly onDerive?: () => void;
   readonly onRemove?: () => void;
 }
@@ -207,9 +208,16 @@ function renderLiuyaoBody(container: HTMLElement, options: GuaRenderOptions): vo
 }
 
 function renderFooter(container: HTMLElement, options: GuaRenderOptions): void {
-  if (!options.interactive) return;
   const { block } = options;
+  const canShowText = options.onShowText !== undefined && guaFromLines(block.lines)?.kind === "hexagram";
+  if (!options.interactive && !canShowText) return;
   const footer = appendEl(container, "div", "yigua-gua-footer");
+  if (canShowText) {
+    const showText = appendEl(footer, "button", "yigua-action-button", "经文");
+    showText.type = "button";
+    showText.disabled = options.pending === true;
+    showText.addEventListener("click", () => options.onShowText?.());
+  }
   const canDerive =
     (block.mode === "meihua" || block.mode === "liuyao") &&
     block.lines.length === 6 &&

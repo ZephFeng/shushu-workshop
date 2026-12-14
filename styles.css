@@ -798,3 +798,129 @@
   gap: 0.5rem;
   margin-top: 0.8rem;
 }
+
+/* 经文侧栏：独立滚动，标签切换不改动笔记或卡片尺寸。 */
+.yigua-text-view {
+  padding: 0 0.75rem 0.75rem;
+  overflow-y: auto;
+}
+
+.yigua-text-empty {
+  margin-top: 1rem;
+  padding: 1rem 0.75rem;
+  color: var(--text-muted);
+  font-size: var(--font-ui-small);
+  line-height: 1.7;
+  text-align: center;
+  border: 1px dashed var(--background-modifier-border);
+  border-radius: var(--radius-m);
+}
+
+.yigua-text-tabs {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  padding: 0.55rem 0 0.65rem;
+  background: var(--background-primary);
+}
+
+.yigua-text-tab {
+  padding: 0.2rem 0.5rem;
+  color: var(--text-muted);
+  font-size: var(--font-ui-small);
+  background: transparent;
+  border: 1px solid var(--background-modifier-border);
+  border-radius: var(--radius-s);
+  box-shadow: none;
+}
+
+.yigua-text-tab:hover,
+.yigua-text-tab.is-active {
+  color: var(--interactive-accent);
+  border-color: var(--interactive-accent);
+}
+
+.yigua-text-tab.is-active {
+  background: var(--background-modifier-hover);
+}
+
+.yigua-text-tab:focus-visible {
+  outline: 2px solid var(--interactive-accent);
+  outline-offset: 2px;
+}
+
+.yigua-text-header {
+  padding: 0.55rem 0 0.7rem;
+}
+
+.yigua-text-title {
+  margin: 0;
+  font-size: var(--font-ui-large);
+}
+
+.yigua-text-subtitle {
+  margin-top: 0.2rem;
+  color: var(--text-muted);
+  font-size: var(--font-ui-small);
+}
+
+.yigua-text-judgment {
+  padding-bottom: 0.75rem;
+  border-bottom: 1px solid var(--background-modifier-border);
+}
+
+.yigua-text-judgment h3 {
+  margin: 0 0 0.4rem;
+  font-size: var(--font-ui-medium);
+}
+
+.yigua-text-judgment p {
+  margin: 0;
+  line-height: 1.8;
+  overflow-wrap: anywhere;
+}
+
+.yigua-text-yaos {
+  display: grid;
+  gap: 0.35rem;
+  margin-top: 0.75rem;
+}
+
+.yigua-text-yao {
+  display: grid;
+  grid-template-columns: 3rem minmax(0, 1fr) auto;
+  gap: 0.6rem;
+  align-items: start;
+  padding: 0.45rem 0.55rem;
+  border-radius: var(--radius-s);
+}
+
+.yigua-text-yao-label {
+  color: var(--text-muted);
+  font-weight: var(--font-semibold);
+  line-height: 1.7;
+}
+
+.yigua-text-yao-value {
+  line-height: 1.7;
+  overflow-wrap: anywhere;
+}
+
+.yigua-text-yao.is-dong {
+  background: var(--background-modifier-hover);
+  box-shadow: inset 3px 0 var(--interactive-accent);
+}
+
+.yigua-text-yao.is-dong .yigua-text-yao-label,
+.yigua-text-dong {
+  color: var(--interactive-accent);
+}
+
+.yigua-text-dong {
+  font-size: var(--font-ui-smaller);
+  font-weight: var(--font-semibold);
+  line-height: 1.7;
+}

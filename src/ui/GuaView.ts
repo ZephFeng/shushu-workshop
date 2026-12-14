@@ -1,5 +1,5 @@
 import { ItemView, Notice, type MarkdownView, type WorkspaceLeaf } from "obsidian";
-import { createGuaBlock, toYiguaMarkdown } from "../core/block";
+import { createGuaBlock, toYiguaMarkdown, type GuaBlock } from "../core/block";
 import { kindName, searchGua, suggestGua, type Gua } from "../core/gua";
 import { renderGua } from "./gua-renderer";
 
@@ -16,6 +16,7 @@ export class GuaView extends ItemView {
   constructor(
     leaf: WorkspaceLeaf,
     private readonly getMarkdownTarget: () => MarkdownView | null,
+    private readonly showText: (block: GuaBlock) => void,
   ) {
     super(leaf);
   }
@@ -101,7 +102,12 @@ export class GuaView extends ItemView {
 
     this.previewEl.empty();
     if (this.selected) {
-      renderGua(this.previewEl, { block: createGuaBlock(this.selected.lines), interactive: false });
+      const block = createGuaBlock(this.selected.lines);
+      renderGua(this.previewEl, {
+        block,
+        interactive: false,
+        onShowText: () => this.showText(block),
+      });
     } else {
       const query = this.input?.value.trim() ?? "";
       const text = query

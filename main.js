@@ -25,7 +25,7 @@ __export(main_exports, {
   default: () => ShushuWorkshopPlugin
 });
 module.exports = __toCommonJS(main_exports);
-var import_obsidian8 = require("obsidian");
+var import_obsidian9 = require("obsidian");
 
 // src/app/codeblock.ts
 var import_obsidian4 = require("obsidian");
@@ -1188,9 +1188,16 @@ function renderLiuyaoBody(container, options) {
   }
 }
 function renderFooter(container, options) {
-  if (!options.interactive) return;
   const { block } = options;
+  const canShowText = options.onShowText !== void 0 && guaFromLines(block.lines)?.kind === "hexagram";
+  if (!options.interactive && !canShowText) return;
   const footer = appendEl(container, "div", "yigua-gua-footer");
+  if (canShowText) {
+    const showText = appendEl(footer, "button", "yigua-action-button", "\u7ECF\u6587");
+    showText.type = "button";
+    showText.disabled = options.pending === true;
+    showText.addEventListener("click", () => options.onShowText?.());
+  }
   const canDerive = (block.mode === "meihua" || block.mode === "liuyao") && block.lines.length === 6 && !isDerivedLabel(block.label);
   if (options.onDerive && canDerive) {
     const derive = appendEl(footer, "button", "yigua-action-button", "\u6D3E\u751F");
@@ -1265,6 +1272,7 @@ function buildCardOptions(block, index, options) {
     onNoteChange: options.onNoteChange ? (lineIndex, text2) => options.onNoteChange?.(index, lineIndex, text2) : void 0,
     onLineAttr: options.onLineAttr ? (lineIndex, patch) => options.onLineAttr?.(index, lineIndex, patch) : void 0,
     onShiYing: options.onShiYing ? (lineIndex) => options.onShiYing?.(index, lineIndex) : void 0,
+    onShowText: options.onShowText ? () => options.onShowText?.(index) : void 0,
     onDerive: options.onDeriveBlock ? () => options.onDeriveBlock?.(index) : void 0,
     onRemove: options.onRemoveBlock ? () => options.onRemoveBlock?.(index) : void 0
   };
@@ -13259,7 +13267,7 @@ var ConfirmDeleteModal = class extends import_obsidian4.Modal {
     this.contentEl.empty();
   }
 };
-function registerGuaCodeBlock(plugin, writeback, getCardScale) {
+function registerGuaCodeBlock(plugin, writeback, getCardScale, textHost) {
   plugin.registerMarkdownCodeBlockProcessor("yigua", (source, el, context) => {
     const child = new import_obsidian4.MarkdownRenderChild(el);
     context.addChild(child);
@@ -13276,6 +13284,8 @@ function registerGuaCodeBlock(plugin, writeback, getCardScale) {
     let selectedLine = null;
     let pending = false;
     let destroyed = false;
+    const guaTextOwner = {};
+    let guaTextLinked = false;
     const clearSelection = () => {
       if (selectedBlock === null && selectedLine === null) return;
       selectedBlock = null;
@@ -13377,6 +13387,12 @@ function registerGuaCodeBlock(plugin, writeback, getCardScale) {
             draw();
           }
         },
+        onShowText: (index) => {
+          const target = blocks[index];
+          if (!target) return;
+          guaTextLinked = true;
+          void textHost.show(guaTextOwner, blocks, index);
+        },
         onDeriveBlock: (index) => {
           if (pending) return;
           const target = blocks[index];
@@ -13422,6 +13438,7 @@ function registerGuaCodeBlock(plugin, writeback, getCardScale) {
         currentSource = nextSource;
         selectedBlock = null;
         selectedLine = null;
+        if (guaTextLinked) textHost.update(guaTextOwner, blocks);
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error);
         new import_obsidian4.Notice(`\u5366\u8C61\u5199\u56DE\u5931\u8D25\uFF1A${message}`);
@@ -13437,6 +13454,8 @@ function registerGuaCodeBlock(plugin, writeback, getCardScale) {
       pending = true;
       try {
         await writeback.remove(context, el, currentSource);
+        guaTextLinked = false;
+        textHost.clear(guaTextOwner);
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error);
         new import_obsidian4.Notice(`\u5220\u9664\u5931\u8D25\uFF1A${message}`);
@@ -13446,6 +13465,7 @@ function registerGuaCodeBlock(plugin, writeback, getCardScale) {
     };
     child.register(() => {
       destroyed = true;
+      textHost.clear(guaTextOwner);
     });
     child.registerEvent(
       plugin.app.workspace.on("yigua:settings-changed", () => draw())
@@ -13561,13 +13581,992 @@ var GuaWriteback = class {
   }
 };
 
-// src/ui/GuaView.ts
+// src/ui/GuaTextView.ts
 var import_obsidian6 = require("obsidian");
+
+// src/core/gua-text.ts
+var ROWS = [
+  {
+    lines: "111111",
+    name: "\u4E7E\u4E3A\u5929",
+    guaci: "\u5143\u4EA8\uFF0C\u5229\u8D1E\u3002",
+    yaoci: [
+      "\u6F5C\u9F99\u52FF\u7528\u3002",
+      "\u89C1\u9F99\u5728\u7530\uFF0C\u5229\u89C1\u5927\u4EBA\u3002",
+      "\u541B\u5B50\u7EC8\u65E5\u4E7E\u4E7E\uFF0C\u5915\u60D5\u82E5\uFF1B\u5389\uFF0C\u65E0\u548E\u3002",
+      "\u6216\u8DC3\u5728\u6E0A\uFF0C\u65E0\u548E\u3002",
+      "\u98DE\u9F99\u5728\u5929\uFF0C\u5229\u89C1\u5927\u4EBA\u3002",
+      "\u4EA2\u9F99\uFF0C\u6709\u6094\u3002"
+    ],
+    extra: "\u89C1\u7FA4\u9F99\u65E0\u9996\uFF0C\u5409\u3002"
+  },
+  {
+    lines: "000000",
+    name: "\u5764\u4E3A\u5730",
+    guaci: "\u5143\u4EA8\uFF0C\u5229\u725D\u9A6C\u4E4B\u8D1E\u3002\u541B\u5B50\u6709\u6538\u5F80\uFF0C\u5148\u8FF7\u540E\u5F97\u4E3B\uFF0C\u5229\u3002\u897F\u5357\u5F97\u670B\uFF0C\u4E1C\u5317\u4E27\u670B\u3002\u5B89\u8D1E\uFF0C\u5409\u3002",
+    yaoci: [
+      "\u5C65\u971C\uFF0C\u575A\u51B0\u81F3\u3002",
+      "\u76F4\u65B9\u5927\uFF0C\u4E0D\u4E60\u65E0\u4E0D\u5229\u3002",
+      "\u542B\u7AE0\uFF0C\u53EF\u8D1E\u3002\u6216\u4ECE\u738B\u4E8B\uFF0C\u65E0\u6210\u6709\u7EC8\u3002",
+      "\u62EC\u56CA\uFF0C\u65E0\u548E\u65E0\u8A89\u3002",
+      "\u9EC4\u88F3\uFF0C\u5143\u5409\u3002",
+      "\u9F99\u6218\u4E8E\u91CE\uFF0C\u5176\u8840\u7384\u9EC4\u3002"
+    ],
+    extra: "\u5229\u6C38\u8D1E\u3002"
+  },
+  {
+    lines: "100010",
+    name: "\u6C34\u96F7\u5C6F",
+    guaci: "\u5143\u4EA8\uFF0C\u5229\u8D1E\u3002\u52FF\u7528\u6709\u6538\u5F80\uFF0C\u5229\u5EFA\u4FAF\u3002",
+    yaoci: [
+      "\u78D0\u6853\uFF0C\u5229\u5C45\u8D1E\uFF0C\u5229\u5EFA\u4FAF\u3002",
+      "\u5C6F\u5982\u9085\u5982\uFF0C\u4E58\u9A6C\u73ED\u5982\uFF0C\u532A\u5BC7\u5A5A\u5ABE\uFF0C\u5973\u5B50\u8D1E\u4E0D\u5B57\uFF0C\u5341\u5E74\u4E43\u5B57\u3002",
+      "\u5373\u9E7F\u65E0\u865E\uFF0C\u60DF\u5165\u4E8E\u6797\u4E2D\uFF0C\u541B\u5B50\u51E0\u4E0D\u5982\u820D\uFF0C\u5F80\u541D\u3002",
+      "\u4E58\u9A6C\u73ED\u5982\uFF0C\u6C42\u5A5A\u5ABE\uFF0C\u5F80\u5409\uFF0C\u65E0\u4E0D\u5229\u3002",
+      "\u5C6F\u5176\u818F\uFF0C\u5C0F\u8D1E\u5409\uFF0C\u5927\u8D1E\u51F6\u3002",
+      "\u4E58\u9A6C\u73ED\u5982\uFF0C\u6CE3\u8840\u6D9F\u5982\u3002"
+    ]
+  },
+  {
+    lines: "010001",
+    name: "\u5C71\u6C34\u8499",
+    guaci: "\u4EA8\u3002\u532A\u6211\u6C42\u7AE5\u8499\uFF0C\u7AE5\u8499\u6C42\u6211\u3002\u521D\u7B6E\u544A\uFF0C\u518D\u4E09\u6E0E\uFF0C\u6E0E\u5219\u4E0D\u544A\u3002\u5229\u8D1E\u3002",
+    yaoci: [
+      "\u53D1\u8499\uFF0C\u5229\u7528\u5211\u4EBA\uFF0C\u7528\u8BF4\u684E\u688F\uFF0C\u4EE5\u5F80\u541D\u3002",
+      "\u5305\u8499\u5409\uFF0C\u7EB3\u5987\u5409\uFF0C\u5B50\u514B\u5BB6\u3002",
+      "\u52FF\u7528\u53D6\u5973\uFF0C\u89C1\u91D1\u592B\uFF0C\u4E0D\u6709\u8EAC\uFF0C\u65E0\u6538\u5229\u3002",
+      "\u56F0\u8499\uFF0C\u541D\u3002",
+      "\u7AE5\u8499\uFF0C\u5409\u3002",
+      "\u51FB\u8499\uFF0C\u4E0D\u5229\u4E3A\u5BC7\uFF0C\u5229\u5FA1\u5BC7\u3002"
+    ]
+  },
+  {
+    lines: "111010",
+    name: "\u6C34\u5929\u9700",
+    guaci: "\u6709\u5B5A\uFF0C\u5149\u4EA8\uFF0C\u8D1E\u5409\uFF0C\u5229\u6D89\u5927\u5DDD\u3002",
+    yaoci: [
+      "\u9700\u4E8E\u90CA\uFF0C\u5229\u7528\u6052\uFF0C\u65E0\u548E\u3002",
+      "\u9700\u4E8E\u6C99\uFF0C\u5C0F\u6709\u8A00\uFF0C\u7EC8\u5409\u3002",
+      "\u9700\u4E8E\u6CE5\uFF0C\u81F4\u5BC7\u81F3\u3002",
+      "\u9700\u4E8E\u8840\uFF0C\u51FA\u81EA\u7A74\u3002",
+      "\u9700\u4E8E\u9152\u98DF\uFF0C\u8D1E\u5409\u3002",
+      "\u5165\u4E8E\u7A74\uFF0C\u6709\u4E0D\u901F\u4E4B\u5BA2\u4E09\u4EBA\u6765\uFF0C\u656C\u4E4B\u7EC8\u5409\u3002"
+    ]
+  },
+  {
+    lines: "010111",
+    name: "\u5929\u6C34\u8BBC",
+    guaci: "\u6709\u5B5A\uFF0C\u7A92\u60D5\uFF0C\u4E2D\u5409\uFF0C\u7EC8\u51F6\u3002\u5229\u89C1\u5927\u4EBA\uFF0C\u4E0D\u5229\u6D89\u5927\u5DDD\u3002",
+    yaoci: [
+      "\u4E0D\u6C38\u6240\u4E8B\uFF0C\u5C0F\u6709\u8A00\uFF0C\u7EC8\u5409\u3002",
+      "\u4E0D\u514B\u8BBC\uFF0C\u5F52\u800C\u900B\uFF0C\u5176\u9091\u4EBA\u4E09\u767E\u6237\uFF0C\u65E0\u771A\u3002",
+      "\u98DF\u65E7\u5FB7\uFF0C\u8D1E\u5389\uFF0C\u7EC8\u5409\u3002\u6216\u4ECE\u738B\u4E8B\uFF0C\u65E0\u6210\u3002",
+      "\u4E0D\u514B\u8BBC\uFF0C\u590D\u5373\u547D\uFF0C\u6E1D\uFF0C\u5B89\u8D1E\u5409\u3002",
+      "\u8BBC\uFF0C\u5143\u5409\u3002",
+      "\u6216\u9521\u4E4B\u97B6\u5E26\uFF0C\u7EC8\u671D\u4E09\u892B\u4E4B\u3002"
+    ]
+  },
+  {
+    lines: "010000",
+    name: "\u5730\u6C34\u5E08",
+    guaci: "\u8D1E\uFF0C\u4E08\u4EBA\u5409\uFF0C\u65E0\u548E\u3002",
+    yaoci: [
+      "\u5E08\u51FA\u4EE5\u5F8B\uFF0C\u5426\u81E7\u51F6\u3002",
+      "\u5728\u5E08\u4E2D\uFF0C\u5409\uFF0C\u65E0\u548E\uFF1B\u738B\u4E09\u9521\u547D\u3002",
+      "\u5E08\u6216\u8206\u5C38\uFF0C\u51F6\u3002",
+      "\u5E08\u5DE6\u6B21\uFF0C\u65E0\u548E\u3002",
+      "\u7530\u6709\u79BD\uFF0C\u5229\u6267\u8A00\uFF0C\u65E0\u548E\u3002\u957F\u5B50\u5E05\u5E08\uFF0C\u5F1F\u5B50\u8206\u5C38\uFF0C\u8D1E\u51F6\u3002",
+      "\u5927\u541B\u6709\u547D\uFF0C\u5F00\u56FD\u627F\u5BB6\uFF0C\u5C0F\u4EBA\u52FF\u7528\u3002"
+    ]
+  },
+  {
+    lines: "000010",
+    name: "\u6C34\u5730\u6BD4",
+    guaci: "\u5409\u3002\u539F\u7B6E\uFF0C\u5143\u6C38\u8D1E\uFF0C\u65E0\u548E\u3002\u4E0D\u5B81\u65B9\u6765\uFF0C\u540E\u592B\u51F6\u3002",
+    yaoci: [
+      "\u6709\u5B5A\uFF0C\u6BD4\u4E4B\uFF0C\u65E0\u548E\u3002\u6709\u5B5A\u76C8\u7F36\uFF0C\u7EC8\u6765\u6709\u5B83\uFF0C\u5409\u3002",
+      "\u6BD4\u4E4B\u81EA\u5185\uFF0C\u8D1E\u5409\u3002",
+      "\u6BD4\u4E4B\u532A\u4EBA\u3002",
+      "\u5916\u6BD4\u4E4B\uFF0C\u8D1E\u5409\u3002",
+      "\u663E\u6BD4\u3002\u738B\u7528\u4E09\u9A71\uFF0C\u5931\u524D\u79BD\uFF0C\u9091\u4EBA\u4E0D\u8BEB\uFF0C\u5409\u3002",
+      "\u6BD4\u4E4B\u65E0\u9996\uFF0C\u51F6\u3002"
+    ]
+  },
+  {
+    lines: "111011",
+    name: "\u98CE\u5929\u5C0F\u755C",
+    guaci: "\u4EA8\u3002\u5BC6\u4E91\u4E0D\u96E8\uFF0C\u81EA\u6211\u897F\u90CA\u3002",
+    yaoci: [
+      "\u590D\u81EA\u9053\uFF0C\u4F55\u5176\u548E\uFF0C\u5409\u3002",
+      "\u7275\u590D\uFF0C\u5409\u3002",
+      "\u8206\u8BF4\u8F90\uFF0C\u592B\u59BB\u53CD\u76EE\u3002",
+      "\u6709\u5B5A\uFF0C\u8840\u53BB\u60D5\u51FA\uFF0C\u65E0\u548E\u3002",
+      "\u6709\u5B5A\u631B\u5982\uFF0C\u5BCC\u4EE5\u5176\u90BB\u3002",
+      "\u65E2\u96E8\u65E2\u5904\uFF0C\u5C1A\u5FB7\u8F7D\uFF0C\u5987\u8D1E\u5389\uFF0C\u6708\u51E0\u671B\uFF0C\u541B\u5B50\u5F81\u51F6\u3002"
+    ]
+  },
+  {
+    lines: "110111",
+    name: "\u5929\u6CFD\u5C65",
+    guaci: "\u5C65\u864E\u5C3E\uFF0C\u4E0D\u54A5\u4EBA\uFF0C\u4EA8\u3002",
+    yaoci: [
+      "\u7D20\u5C65\uFF0C\u5F80\u65E0\u548E\u3002",
+      "\u5C65\u9053\u5766\u5766\uFF0C\u5E7D\u4EBA\u8D1E\u5409\u3002",
+      "\u7707\u80FD\u89C6\uFF0C\u8DDB\u80FD\u5C65\uFF0C\u5C65\u864E\u5C3E\uFF0C\u54A5\u4EBA\uFF0C\u51F6\u3002\u6B66\u4EBA\u4E3A\u4E8E\u5927\u541B\u3002",
+      "\u5C65\u864E\u5C3E\uFF0C\u612C\u612C\uFF0C\u7EC8\u5409\u3002",
+      "\u592C\u5C65\uFF0C\u8D1E\u5389\u3002",
+      "\u89C6\u5C65\u8003\u7965\uFF0C\u5176\u65CB\u5143\u5409\u3002"
+    ]
+  },
+  {
+    lines: "111000",
+    name: "\u5730\u5929\u6CF0",
+    guaci: "\u5C0F\u5F80\u5927\u6765\uFF0C\u5409\uFF0C\u4EA8\u3002",
+    yaoci: [
+      "\u62D4\u8305\u8339\uFF0C\u4EE5\u5176\u6C47\uFF0C\u5F81\u5409\u3002",
+      "\u5305\u8352\uFF0C\u7528\u51AF\u6CB3\uFF0C\u4E0D\u9050\u9057\uFF1B\u670B\u4EA1\uFF0C\u5F97\u5C1A\u4E8E\u4E2D\u884C\u3002",
+      "\u65E0\u5E73\u4E0D\u9642\uFF0C\u65E0\u5F80\u4E0D\u590D\uFF0C\u8270\u8D1E\u65E0\u548E\u3002\u52FF\u6064\u5176\u5B5A\uFF0C\u4E8E\u98DF\u6709\u798F\u3002",
+      "\u7FE9\u7FE9\uFF0C\u4E0D\u5BCC\u4EE5\u5176\u90BB\uFF0C\u4E0D\u6212\u4EE5\u5B5A\u3002",
+      "\u5E1D\u4E59\u5F52\u59B9\uFF0C\u4EE5\u7949\uFF0C\u5143\u5409\u3002",
+      "\u57CE\u590D\u4E8E\u968D\uFF0C\u52FF\u7528\u5E08\uFF0C\u81EA\u9091\u544A\u547D\uFF0C\u8D1E\u541D\u3002"
+    ]
+  },
+  {
+    lines: "000111",
+    name: "\u5929\u5730\u5426",
+    guaci: "\u5426\u4E4B\u532A\u4EBA\uFF0C\u4E0D\u5229\u541B\u5B50\u8D1E\uFF0C\u5927\u5F80\u5C0F\u6765\u3002",
+    yaoci: [
+      "\u62D4\u8305\u8339\uFF0C\u4EE5\u5176\u6C47\uFF0C\u8D1E\u5409\uFF0C\u4EA8\u3002",
+      "\u5305\u627F\uFF0C\u5C0F\u4EBA\u5409\uFF0C\u5927\u4EBA\u5426\uFF0C\u4EA8\u3002",
+      "\u5305\u7F9E\u3002",
+      "\u6709\u547D\uFF0C\u65E0\u548E\uFF0C\u7574\u79BB\u7949\u3002",
+      "\u4F11\u5426\uFF0C\u5927\u4EBA\u5409\u3002\u5176\u4EA1\u5176\u4EA1\uFF0C\u7CFB\u4E8E\u82DE\u6851\u3002",
+      "\u503E\u5426\uFF0C\u5148\u5426\u540E\u559C\u3002"
+    ]
+  },
+  {
+    lines: "101111",
+    name: "\u5929\u706B\u540C\u4EBA",
+    guaci: "\u540C\u4EBA\u4E8E\u91CE\uFF0C\u4EA8\u3002\u5229\u6D89\u5927\u5DDD\uFF0C\u5229\u541B\u5B50\u8D1E\u3002",
+    yaoci: [
+      "\u540C\u4EBA\u4E8E\u95E8\uFF0C\u65E0\u548E\u3002",
+      "\u540C\u4EBA\u4E8E\u5B97\uFF0C\u541D\u3002",
+      "\u4F0F\u620E\u4E8E\u83BD\uFF0C\u5347\u5176\u9AD8\u9675\uFF0C\u4E09\u5C81\u4E0D\u5174\u3002",
+      "\u4E58\u5176\u5889\uFF0C\u5F17\u514B\u653B\uFF0C\u5409\u3002",
+      "\u540C\u4EBA\uFF0C\u5148\u53F7\u5555\u800C\u540E\u7B11\uFF0C\u5927\u5E08\u514B\u76F8\u9047\u3002",
+      "\u540C\u4EBA\u4E8E\u90CA\uFF0C\u65E0\u6094\u3002"
+    ]
+  },
+  {
+    lines: "111101",
+    name: "\u706B\u5929\u5927\u6709",
+    guaci: "\u5143\u4EA8\u3002",
+    yaoci: [
+      "\u65E0\u4EA4\u5BB3\uFF0C\u532A\u548E\uFF0C\u8270\u5219\u65E0\u548E\u3002",
+      "\u5927\u8F66\u4EE5\u8F7D\uFF0C\u6709\u6538\u5F80\uFF0C\u65E0\u548E\u3002",
+      "\u516C\u7528\u4EA8\u4E8E\u5929\u5B50\uFF0C\u5C0F\u4EBA\u5F17\u514B\u3002",
+      "\u532A\u5176\u5F6D\uFF0C\u65E0\u548E\u3002",
+      "\u53A5\u5B5A\u4EA4\u5982\uFF0C\u5A01\u5982\uFF0C\u5409\u3002",
+      "\u81EA\u5929\u4F51\u4E4B\uFF0C\u5409\u65E0\u4E0D\u5229\u3002"
+    ]
+  },
+  {
+    lines: "001000",
+    name: "\u5730\u5C71\u8C26",
+    guaci: "\u4EA8\uFF0C\u541B\u5B50\u6709\u7EC8\u3002",
+    yaoci: [
+      "\u8C26\u8C26\u541B\u5B50\uFF0C\u7528\u6D89\u5927\u5DDD\uFF0C\u5409\u3002",
+      "\u9E23\u8C26\uFF0C\u8D1E\u5409\u3002",
+      "\u52B3\u8C26\uFF0C\u541B\u5B50\u6709\u7EC8\uFF0C\u5409\u3002",
+      "\u65E0\u4E0D\u5229\uFF0C\u39D1\u8C26\u3002",
+      "\u4E0D\u5BCC\u4EE5\u5176\u90BB\uFF0C\u5229\u7528\u4FB5\u4F10\uFF0C\u65E0\u4E0D\u5229\u3002",
+      "\u9E23\u8C26\uFF0C\u5229\u7528\u884C\u5E08\uFF0C\u5F81\u9091\u56FD\u3002"
+    ]
+  },
+  {
+    lines: "000100",
+    name: "\u96F7\u5730\u8C6B",
+    guaci: "\u5229\u5EFA\u4FAF\u884C\u5E08\u3002",
+    yaoci: [
+      "\u9E23\u8C6B\uFF0C\u51F6\u3002",
+      "\u4ECB\u4E8E\u77F3\uFF0C\u4E0D\u7EC8\u65E5\uFF0C\u8D1E\u5409\u3002",
+      "\u76F1\u8C6B\uFF0C\u6094\uFF1B\u8FDF\u6709\u6094\u3002",
+      "\u7531\u8C6B\uFF0C\u5927\u6709\u5F97\uFF0C\u52FF\u7591\uFF0C\u670B\u76CD\u7C2A\u3002",
+      "\u8D1E\u75BE\uFF0C\u6052\u4E0D\u6B7B\u3002",
+      "\u51A5\u8C6B\uFF0C\u6210\u6709\u6E1D\uFF0C\u65E0\u548E\u3002"
+    ]
+  },
+  {
+    lines: "100110",
+    name: "\u6CFD\u96F7\u968F",
+    guaci: "\u5143\u4EA8\uFF0C\u5229\u8D1E\uFF0C\u65E0\u548E\u3002",
+    yaoci: [
+      "\u5B98\u6709\u6E1D\uFF0C\u8D1E\u5409\u3002\u51FA\u95E8\u4EA4\u6709\u529F\u3002",
+      "\u7CFB\u5C0F\u5B50\uFF0C\u5931\u4E08\u592B\u3002",
+      "\u7CFB\u4E08\u592B\uFF0C\u5931\u5C0F\u5B50\u3002\u968F\u6709\u6C42\u5F97\uFF0C\u5229\u5C45\u8D1E\u3002",
+      "\u968F\u6709\u83B7\uFF0C\u8D1E\u51F6\u3002\u6709\u5B5A\u5728\u9053\uFF0C\u4EE5\u660E\uFF0C\u4F55\u548E\u3002",
+      "\u5B5A\u4E8E\u5609\uFF0C\u5409\u3002",
+      "\u62D8\u7CFB\u4E4B\uFF0C\u4E43\u4ECE\u7EF4\u4E4B\uFF0C\u738B\u7528\u4EA8\u4E8E\u897F\u5C71\u3002"
+    ]
+  },
+  {
+    lines: "011001",
+    name: "\u5C71\u98CE\u86CA",
+    guaci: "\u5143\u4EA8\uFF0C\u5229\u6D89\u5927\u5DDD\u3002\u5148\u7532\u4E09\u65E5\uFF0C\u540E\u7532\u4E09\u65E5\u3002",
+    yaoci: [
+      "\u5E72\u7236\u4E4B\u86CA\uFF0C\u6709\u5B50\u8003\uFF0C\u65E0\u548E\uFF0C\u5389\u7EC8\u5409\u3002",
+      "\u5E72\u6BCD\u4E4B\u86CA\uFF0C\u4E0D\u53EF\u8D1E\u3002",
+      "\u5E72\u7236\u4E4B\u86CA\uFF0C\u5C0F\u6709\u6094\uFF0C\u65E0\u5927\u548E\u3002",
+      "\u88D5\u7236\u4E4B\u86CA\uFF0C\u5F80\u89C1\u541D\u3002",
+      "\u5E72\u7236\u4E4B\u86CA\uFF0C\u7528\u8A89\u3002",
+      "\u4E0D\u4E8B\u738B\u4FAF\uFF0C\u9AD8\u5C1A\u5176\u4E8B\u3002"
+    ]
+  },
+  {
+    lines: "110000",
+    name: "\u5730\u6CFD\u4E34",
+    guaci: "\u5143\u4EA8\uFF0C\u5229\u8D1E\uFF0C\u81F3\u4E8E\u516B\u6708\u6709\u51F6\u3002",
+    yaoci: [
+      "\u54B8\u4E34\uFF0C\u8D1E\u5409\u3002",
+      "\u54B8\u4E34\uFF0C\u5409\uFF0C\u65E0\u4E0D\u5229\u3002",
+      "\u7518\u4E34\uFF0C\u65E0\u6538\u5229\uFF1B\u65E2\u5FE7\u4E4B\uFF0C\u65E0\u548E\u3002",
+      "\u81F3\u4E34\uFF0C\u65E0\u548E\u3002",
+      "\u77E5\u4E34\uFF0C\u5927\u541B\u4E4B\u5B9C\uFF0C\u5409\u3002",
+      "\u6566\u4E34\uFF0C\u5409\uFF0C\u65E0\u548E\u3002"
+    ]
+  },
+  {
+    lines: "000011",
+    name: "\u98CE\u5730\u89C2",
+    guaci: "\u76E5\u800C\u4E0D\u8350\uFF0C\u6709\u5B5A\u9899\u82E5\u3002",
+    yaoci: [
+      "\u7AE5\u89C2\uFF0C\u5C0F\u4EBA\u65E0\u548E\uFF0C\u541B\u5B50\u541D\u3002",
+      "\u7AA5\u89C2\uFF0C\u5229\u5973\u8D1E\u3002",
+      "\u89C2\u6211\u751F\uFF0C\u8FDB\u9000\u3002",
+      "\u89C2\u56FD\u4E4B\u5149\uFF0C\u5229\u7528\u5BBE\u4E8E\u738B\u3002",
+      "\u89C2\u6211\u751F\uFF0C\u541B\u5B50\u65E0\u548E\u3002",
+      "\u89C2\u5176\u751F\uFF0C\u541B\u5B50\u65E0\u548E\u3002"
+    ]
+  },
+  {
+    lines: "100101",
+    name: "\u706B\u96F7\u566C\u55D1",
+    guaci: "\u4EA8\uFF0C\u5229\u7528\u72F1\u3002",
+    yaoci: [
+      "\u5C66\u6821\u706D\u8DBE\uFF0C\u65E0\u548E\u3002",
+      "\u566C\u80A4\u706D\u9F3B\uFF0C\u65E0\u548E\u3002",
+      "\u566C\u814A\u8089\uFF0C\u9047\u6BD2\uFF0C\u5C0F\u541D\uFF0C\u65E0\u548E\u3002",
+      "\u566C\u5E72\u80CF\uFF0C\u5F97\u91D1\u77E2\uFF0C\u5229\u8270\u8D1E\uFF0C\u5409\u3002",
+      "\u566C\u5E72\u8089\uFF0C\u5F97\u9EC4\u91D1\uFF0C\u8D1E\u5389\uFF0C\u65E0\u548E\u3002",
+      "\u4F55\u6821\u706D\u8033\uFF0C\u51F6\u3002"
+    ]
+  },
+  {
+    lines: "101001",
+    name: "\u5C71\u706B\u8D32",
+    guaci: "\u4EA8\uFF0C\u5C0F\u5229\u6709\u6538\u5F80\u3002",
+    yaoci: [
+      "\u8D32\u5176\u8DBE\uFF0C\u820D\u8F66\u800C\u5F92\u3002",
+      "\u8D32\u5176\u987B\u3002",
+      "\u8D32\u5982\u6FE1\u5982\uFF0C\u6C38\u8D1E\u5409\u3002",
+      "\u8D32\u5982\u76A4\u5982\uFF0C\u767D\u9A6C\u7FF0\u5982\uFF0C\u532A\u5BC7\u5A5A\u5ABE\u3002",
+      "\u8D32\u4E8E\u4E18\u56ED\uFF0C\u675F\u5E1B\u620B\u620B\uFF0C\u541D\uFF0C\u7EC8\u5409\u3002",
+      "\u767D\u8D32\uFF0C\u65E0\u548E\u3002"
+    ]
+  },
+  {
+    lines: "000001",
+    name: "\u5C71\u5730\u5265",
+    guaci: "\u4E0D\u5229\u6709\u6538\u5F80\u3002",
+    yaoci: [
+      "\u5265\u5E8A\u4EE5\u8DB3\uFF0C\u8511\u8D1E\u51F6\u3002",
+      "\u5265\u5E8A\u4EE5\u8FA8\uFF0C\u8511\u8D1E\u51F6\u3002",
+      "\u5265\u4E4B\uFF0C\u65E0\u548E\u3002",
+      "\u5265\u5E8A\u4EE5\u80A4\uFF0C\u51F6\u3002",
+      "\u8D2F\u9C7C\uFF0C\u4EE5\u5BAB\u4EBA\u5BA0\uFF0C\u65E0\u4E0D\u5229\u3002",
+      "\u7855\u679C\u4E0D\u98DF\uFF0C\u541B\u5B50\u5F97\u8206\uFF0C\u5C0F\u4EBA\u5265\u5E90\u3002"
+    ]
+  },
+  {
+    lines: "100000",
+    name: "\u5730\u96F7\u590D",
+    guaci: "\u4EA8\u3002\u51FA\u5165\u65E0\u75BE\uFF0C\u670B\u6765\u65E0\u548E\u3002\u53CD\u590D\u5176\u9053\uFF0C\u4E03\u65E5\u6765\u590D\uFF0C\u5229\u6709\u6538\u5F80\u3002",
+    yaoci: [
+      "\u4E0D\u8FDC\u590D\uFF0C\u65E0\u7957\u6094\uFF0C\u5143\u5409\u3002",
+      "\u4F11\u590D\uFF0C\u5409\u3002",
+      "\u9891\u590D\uFF0C\u5389\uFF0C\u65E0\u548E\u3002",
+      "\u4E2D\u884C\u72EC\u590D\u3002",
+      "\u6566\u590D\uFF0C\u65E0\u6094\u3002",
+      "\u8FF7\u590D\uFF0C\u51F6\uFF0C\u6709\u707E\u771A\u3002\u7528\u884C\u5E08\uFF0C\u7EC8\u6709\u5927\u8D25\uFF0C\u4EE5\u5176\u56FD\u541B\uFF0C\u51F6\uFF1B\u81F3\u4E8E\u5341\u5E74\uFF0C\u4E0D\u514B\u5F81\u3002"
+    ]
+  },
+  {
+    lines: "100111",
+    name: "\u5929\u96F7\u65E0\u5984",
+    guaci: "\u5143\u4EA8\uFF0C\u5229\u8D1E\u3002\u5176\u532A\u6B63\u6709\u771A\uFF0C\u4E0D\u5229\u6709\u6538\u5F80\u3002",
+    yaoci: [
+      "\u65E0\u5984\uFF0C\u5F80\u5409\u3002",
+      "\u4E0D\u8015\u83B7\uFF0C\u4E0D\u83D1\u756C\uFF0C\u5219\u5229\u6709\u6538\u5F80\u3002",
+      "\u65E0\u5984\u4E4B\u707E\uFF0C\u6216\u7CFB\u4E4B\u725B\uFF0C\u884C\u4EBA\u4E4B\u5F97\uFF0C\u9091\u4EBA\u4E4B\u707E\u3002",
+      "\u53EF\u8D1E\uFF0C\u65E0\u548E\u3002",
+      "\u65E0\u5984\u4E4B\u75BE\uFF0C\u52FF\u836F\u6709\u559C\u3002",
+      "\u65E0\u5984\uFF0C\u884C\u6709\u771A\uFF0C\u65E0\u6538\u5229\u3002"
+    ]
+  },
+  {
+    lines: "111001",
+    name: "\u5C71\u5929\u5927\u755C",
+    guaci: "\u5229\u8D1E\uFF0C\u4E0D\u5BB6\u98DF\u5409\uFF0C\u5229\u6D89\u5927\u5DDD\u3002",
+    yaoci: [
+      "\u6709\u5389\uFF0C\u5229\u5DF2\u3002",
+      "\u8206\u8BF4\u8F39\u3002",
+      "\u826F\u9A6C\u9010\uFF0C\u5229\u8270\u8D1E\u3002\u66F0\u95F2\u8206\u536B\uFF0C\u5229\u6709\u6538\u5F80\u3002",
+      "\u7AE5\u725B\u4E4B\u727F\uFF0C\u5143\u5409\u3002",
+      "\u8C6E\u8C55\u4E4B\u7259\uFF0C\u5409\u3002",
+      "\u4F55\u5929\u4E4B\u8862\uFF0C\u4EA8\u3002"
+    ]
+  },
+  {
+    lines: "100001",
+    name: "\u5C71\u96F7\u9890",
+    guaci: "\u8D1E\u5409\u3002\u89C2\u9890\uFF0C\u81EA\u6C42\u53E3\u5B9E\u3002",
+    yaoci: [
+      "\u820D\u5C14\u7075\u9F9F\uFF0C\u89C2\u6211\u6735\u9890\uFF0C\u51F6\u3002",
+      "\u98A0\u9890\uFF0C\u62C2\u7ECF\uFF0C\u4E8E\u4E18\u9890\uFF0C\u5F81\u51F6\u3002",
+      "\u62C2\u9890\uFF0C\u8D1E\u51F6\uFF0C\u5341\u5E74\u52FF\u7528\uFF0C\u65E0\u6538\u5229\u3002",
+      "\u98A0\u9890\uFF0C\u5409\uFF0C\u864E\u89C6\u7708\u7708\uFF0C\u5176\u6B32\u9010\u9010\uFF0C\u65E0\u548E\u3002",
+      "\u62C2\u7ECF\uFF0C\u5C45\u8D1E\u5409\uFF0C\u4E0D\u53EF\u6D89\u5927\u5DDD\u3002",
+      "\u7531\u9890\uFF0C\u5389\u5409\uFF0C\u5229\u6D89\u5927\u5DDD\u3002"
+    ]
+  },
+  {
+    lines: "011110",
+    name: "\u6CFD\u98CE\u5927\u8FC7",
+    guaci: "\u680B\u6861\uFF0C\u5229\u6709\u6538\u5F80\uFF0C\u4EA8\u3002",
+    yaoci: [
+      "\u85C9\u7528\u767D\u8305\uFF0C\u65E0\u548E\u3002",
+      "\u67AF\u6768\u751F\u7A0A\uFF0C\u8001\u592B\u5F97\u5176\u5973\u59BB\uFF0C\u65E0\u4E0D\u5229\u3002",
+      "\u680B\u6861\uFF0C\u51F6\u3002",
+      "\u680B\u9686\uFF0C\u5409\uFF0C\u6709\u5B83\u541D\u3002",
+      "\u67AF\u6768\u751F\u534E\uFF0C\u8001\u5987\u5F97\u5176\u58EB\u592B\uFF0C\u65E0\u548E\u65E0\u8A89\u3002",
+      "\u8FC7\u6D89\u706D\u9876\uFF0C\u51F6\uFF0C\u65E0\u548E\u3002"
+    ]
+  },
+  {
+    lines: "010010",
+    name: "\u574E\u4E3A\u6C34",
+    guaci: "\u4E60\u574E\uFF0C\u6709\u5B5A\uFF0C\u7EF4\u5FC3\u4EA8\uFF0C\u884C\u6709\u5C1A\u3002",
+    yaoci: [
+      "\u4E60\u574E\uFF0C\u5165\u4E8E\u574E\u7A9E\uFF0C\u51F6\u3002",
+      "\u574E\u6709\u9669\uFF0C\u6C42\u5C0F\u5F97\u3002",
+      "\u6765\u4E4B\u574E\u574E\uFF0C\u9669\u4E14\u6795\uFF0C\u5165\u4E8E\u574E\u7A9E\uFF0C\u52FF\u7528\u3002",
+      "\u6A3D\u9152\u7C0B\u8D30\uFF0C\u7528\u7F36\uFF0C\u7EB3\u7EA6\u81EA\u7256\uFF0C\u7EC8\u65E0\u548E\u3002",
+      "\u574E\u4E0D\u76C8\uFF0C\u7957\u65E2\u5E73\uFF0C\u65E0\u548E\u3002",
+      "\u7CFB\u7528\u5FBD\u7E86\uFF0C\u5BD8\u4E8E\u4E1B\u68D8\uFF0C\u4E09\u5C81\u4E0D\u5F97\uFF0C\u51F6\u3002"
+    ]
+  },
+  {
+    lines: "101101",
+    name: "\u79BB\u4E3A\u706B",
+    guaci: "\u5229\u8D1E\uFF0C\u4EA8\u3002\u755C\u725D\u725B\uFF0C\u5409\u3002",
+    yaoci: [
+      "\u5C65\u9519\u7136\uFF0C\u656C\u4E4B\uFF0C\u65E0\u548E\u3002",
+      "\u9EC4\u79BB\uFF0C\u5143\u5409\u3002",
+      "\u65E5\u6603\u4E4B\u79BB\uFF0C\u4E0D\u9F13\u7F36\u800C\u6B4C\uFF0C\u5219\u5927\u800B\u4E4B\u55DF\uFF0C\u51F6\u3002",
+      "\u7A81\u5982\u5176\u6765\u5982\uFF0C\u711A\u5982\uFF0C\u6B7B\u5982\uFF0C\u5F03\u5982\u3002",
+      "\u51FA\u6D95\u6CB1\u82E5\uFF0C\u621A\u55DF\u82E5\uFF0C\u5409\u3002",
+      "\u738B\u7528\u51FA\u5F81\uFF0C\u6709\u5609\u6298\u9996\uFF0C\u83B7\u532A\u5176\u4E11\uFF0C\u65E0\u548E\u3002"
+    ]
+  },
+  {
+    lines: "001110",
+    name: "\u6CFD\u5C71\u54B8",
+    guaci: "\u4EA8\uFF0C\u5229\u8D1E\uFF0C\u53D6\u5973\u5409\u3002",
+    yaoci: [
+      "\u54B8\u5176\u62C7\u3002",
+      "\u54B8\u5176\u8153\uFF0C\u51F6\uFF0C\u5C45\u5409\u3002",
+      "\u54B8\u5176\u80A1\uFF0C\u6267\u5176\u968F\uFF0C\u5F80\u541D\u3002",
+      "\u8D1E\u5409\uFF0C\u6094\u4EA1\uFF0C\u61A7\u61A7\u5F80\u6765\uFF0C\u670B\u4ECE\u5C14\u601D\u3002",
+      "\u54B8\u5176\u8122\uFF0C\u65E0\u6094\u3002",
+      "\u54B8\u5176\u8F85\uFF0C\u988A\uFF0C\u820C\u3002"
+    ]
+  },
+  {
+    lines: "011100",
+    name: "\u96F7\u98CE\u6052",
+    guaci: "\u4EA8\uFF0C\u65E0\u548E\uFF0C\u5229\u8D1E\uFF0C\u5229\u6709\u6538\u5F80\u3002",
+    yaoci: [
+      "\u6D5A\u6052\uFF0C\u8D1E\u51F6\uFF0C\u65E0\u6538\u5229\u3002",
+      "\u6094\u4EA1\u3002",
+      "\u4E0D\u6052\u5176\u5FB7\uFF0C\u6216\u627F\u4E4B\u7F9E\uFF0C\u8D1E\u541D\u3002",
+      "\u7530\u65E0\u79BD\u3002",
+      "\u6052\u5176\u5FB7\uFF0C\u8D1E\uFF0C\u5987\u4EBA\u5409\uFF0C\u592B\u5B50\u51F6\u3002",
+      "\u632F\u6052\uFF0C\u51F6\u3002"
+    ]
+  },
+  {
+    lines: "001111",
+    name: "\u5929\u5C71\u9041",
+    guaci: "\u4EA8\uFF0C\u5C0F\u5229\u8D1E\u3002",
+    yaoci: [
+      "\u9041\u5C3E\uFF0C\u5389\uFF0C\u52FF\u7528\u6709\u6538\u5F80\u3002",
+      "\u6267\u4E4B\u7528\u9EC4\u725B\u4E4B\u9769\uFF0C\u83AB\u4E4B\u80DC\u8BF4\u3002",
+      "\u7CFB\u9041\uFF0C\u6709\u75BE\u5389\uFF0C\u755C\u81E3\u59BE\u5409\u3002",
+      "\u597D\u9041\uFF0C\u541B\u5B50\u5409\uFF0C\u5C0F\u4EBA\u5426\u3002",
+      "\u5609\u9041\uFF0C\u8D1E\u5409\u3002",
+      "\u80A5\u9041\uFF0C\u65E0\u4E0D\u5229\u3002"
+    ]
+  },
+  {
+    lines: "111100",
+    name: "\u96F7\u5929\u5927\u58EE",
+    guaci: "\u5229\u8D1E\u3002",
+    yaoci: [
+      "\u58EE\u4E8E\u8DBE\uFF0C\u5F81\u51F6\uFF0C\u6709\u5B5A\u3002",
+      "\u8D1E\u5409\u3002",
+      "\u5C0F\u4EBA\u7528\u58EE\uFF0C\u541B\u5B50\u7528\u7F54\uFF0C\u8D1E\u5389\u3002\u7F9D\u7F8A\u89E6\u85E9\uFF0C\u7FB8\u5176\u89D2\u3002",
+      "\u8D1E\u5409\uFF0C\u6094\u4EA1\uFF0C\u85E9\u51B3\u4E0D\u7FB8\uFF0C\u58EE\u4E8E\u5927\u8206\u4E4B\u8F39\u3002",
+      "\u4E27\u7F8A\u4E8E\u6613\uFF0C\u65E0\u6094\u3002",
+      "\u7F9D\u7F8A\u89E6\u85E9\uFF0C\u4E0D\u80FD\u9000\uFF0C\u4E0D\u80FD\u9042\uFF0C\u65E0\u6538\u5229\uFF0C\u8270\u5219\u5409\u3002"
+    ]
+  },
+  {
+    lines: "000101",
+    name: "\u706B\u5730\u664B",
+    guaci: "\u5EB7\u4FAF\u7528\u9521\u9A6C\u8543\u5EB6\uFF0C\u663C\u65E5\u4E09\u63A5\u3002",
+    yaoci: [
+      "\u664B\u5982\uFF0C\u6467\u5982\uFF0C\u8D1E\u5409\u3002\u7F54\u5B5A\uFF0C\u88D5\u65E0\u548E\u3002",
+      "\u664B\u5982\uFF0C\u6101\u5982\uFF0C\u8D1E\u5409\u3002\u53D7\u5179\u4ECB\u798F\uFF0C\u4E8E\u5176\u738B\u6BCD\u3002",
+      "\u4F17\u5141\uFF0C\u6094\u4EA1\u3002",
+      "\u664B\u5982\u9F2B\u9F20\uFF0C\u8D1E\u5389\u3002",
+      "\u6094\u4EA1\uFF0C\u5931\u5F97\u52FF\u6064\uFF0C\u5F80\u5409\uFF0C\u65E0\u4E0D\u5229\u3002",
+      "\u664B\u5176\u89D2\uFF0C\u7EF4\u7528\u4F10\u9091\uFF0C\u5389\u5409\uFF0C\u65E0\u548E\uFF0C\u8D1E\u541D\u3002"
+    ]
+  },
+  {
+    lines: "101000",
+    name: "\u5730\u706B\u660E\u5937",
+    guaci: "\u5229\u8270\u8D1E\u3002",
+    yaoci: [
+      "\u660E\u5937\u4E8E\u98DE\uFF0C\u5782\u5176\u7FFC\u3002\u541B\u5B50\u4E8E\u884C\uFF0C\u4E09\u65E5\u4E0D\u98DF\uFF0C\u6709\u6538\u5F80\uFF0C\u4E3B\u4EBA\u6709\u8A00\u3002",
+      "\u660E\u5937\uFF0C\u5937\u4E8E\u5DE6\u80A1\uFF0C\u7528\u62EF\u9A6C\u58EE\uFF0C\u5409\u3002",
+      "\u660E\u5937\u4E8E\u5357\u72E9\uFF0C\u5F97\u5176\u5927\u9996\uFF0C\u4E0D\u53EF\u75BE\u8D1E\u3002",
+      "\u5165\u4E8E\u5DE6\u8179\uFF0C\u83B7\u660E\u5937\u4E4B\u5FC3\uFF0C\u4E8E\u51FA\u95E8\u5EAD\u3002",
+      "\u7B95\u5B50\u4E4B\u660E\u5937\uFF0C\u5229\u8D1E\u3002",
+      "\u4E0D\u660E\u6666\uFF0C\u521D\u767B\u4E8E\u5929\uFF0C\u540E\u5165\u4E8E\u5730\u3002"
+    ]
+  },
+  {
+    lines: "101011",
+    name: "\u98CE\u706B\u5BB6\u4EBA",
+    guaci: "\u5229\u5973\u8D1E\u3002",
+    yaoci: [
+      "\u95F2\u6709\u5BB6\uFF0C\u6094\u4EA1\u3002",
+      "\u65E0\u6538\u9042\uFF0C\u5728\u4E2D\u9988\uFF0C\u8D1E\u5409\u3002",
+      "\u5BB6\u4EBA\u55C3\u55C3\uFF0C\u6094\u5389\u5409\uFF1B\u5987\u5B50\u563B\u563B\uFF0C\u7EC8\u541D\u3002",
+      "\u5BCC\u5BB6\uFF0C\u5927\u5409\u3002",
+      "\u738B\u5047\u6709\u5BB6\uFF0C\u52FF\u6064\uFF0C\u5409\u3002",
+      "\u6709\u5B5A\u5A01\u5982\uFF0C\u7EC8\u5409\u3002"
+    ]
+  },
+  {
+    lines: "110101",
+    name: "\u706B\u6CFD\u777D",
+    guaci: "\u5C0F\u4E8B\u5409\u3002",
+    yaoci: [
+      "\u6094\u4EA1\uFF0C\u4E27\u9A6C\u52FF\u9010\uFF0C\u81EA\u590D\uFF1B\u89C1\u6076\u4EBA\uFF0C\u65E0\u548E\u3002",
+      "\u9047\u4E3B\u4E8E\u5DF7\uFF0C\u65E0\u548E\u3002",
+      "\u89C1\u8206\u66F3\uFF0C\u5176\u725B\u63A3\uFF0C\u5176\u4EBA\u5929\u4E14\u5293\uFF0C\u65E0\u521D\u6709\u7EC8\u3002",
+      "\u777D\u5B64\uFF0C\u9047\u5143\u592B\uFF0C\u4EA4\u5B5A\uFF0C\u5389\uFF0C\u65E0\u548E\u3002",
+      "\u6094\u4EA1\uFF0C\u53A5\u5B97\u566C\u80A4\uFF0C\u5F80\u4F55\u548E\u3002",
+      "\u777D\u5B64\uFF0C\u89C1\u8C55\u8D1F\u6D82\uFF0C\u8F7D\u9B3C\u4E00\u8F66\uFF0C\u5148\u5F20\u4E4B\u5F27\uFF0C\u540E\u8BF4\u4E4B\u5F27\uFF0C\u532A\u5BC7\u5A5A\u5ABE\uFF0C\u5F80\u9047\u96E8\u5219\u5409\u3002"
+    ]
+  },
+  {
+    lines: "001010",
+    name: "\u6C34\u5C71\u8E47",
+    guaci: "\u5229\u897F\u5357\uFF0C\u4E0D\u5229\u4E1C\u5317\uFF1B\u5229\u89C1\u5927\u4EBA\uFF0C\u8D1E\u5409\u3002",
+    yaoci: [
+      "\u5F80\u8E47\uFF0C\u6765\u8A89\u3002",
+      "\u738B\u81E3\u8E47\u8E47\uFF0C\u532A\u8EAC\u4E4B\u6545\u3002",
+      "\u5F80\u8E47\uFF0C\u6765\u53CD\u3002",
+      "\u5F80\u8E47\uFF0C\u6765\u8FDE\u3002",
+      "\u5927\u8E47\uFF0C\u670B\u6765\u3002",
+      "\u5F80\u8E47\uFF0C\u6765\u7855\uFF0C\u5409\uFF1B\u5229\u89C1\u5927\u4EBA\u3002"
+    ]
+  },
+  {
+    lines: "010100",
+    name: "\u96F7\u6C34\u89E3",
+    guaci: "\u5229\u897F\u5357\uFF0C\u65E0\u6240\u5F80\uFF0C\u5176\u6765\u590D\u5409\u3002\u6709\u6538\u5F80\uFF0C\u5919\u5409\u3002",
+    yaoci: [
+      "\u65E0\u548E\u3002",
+      "\u7530\u83B7\u4E09\u72D0\uFF0C\u5F97\u9EC4\u77E2\uFF0C\u8D1E\u5409\u3002",
+      "\u8D1F\u4E14\u4E58\uFF0C\u81F4\u5BC7\u81F3\uFF0C\u8D1E\u541D\u3002",
+      "\u89E3\u800C\u62C7\uFF0C\u670B\u81F3\u65AF\u5B5A\u3002",
+      "\u541B\u5B50\u7EF4\u6709\u89E3\uFF0C\u5409\uFF0C\u6709\u5B5A\u4E8E\u5C0F\u4EBA\u3002",
+      "\u516C\u7528\u5C04\u96BC\u4E8E\u9AD8\u5889\u4E4B\u4E0A\uFF0C\u83B7\u4E4B\uFF0C\u65E0\u4E0D\u5229\u3002"
+    ]
+  },
+  {
+    lines: "110001",
+    name: "\u5C71\u6CFD\u635F",
+    guaci: "\u6709\u5B5A\uFF0C\u5143\u5409\uFF0C\u65E0\u548E\uFF0C\u53EF\u8D1E\uFF0C\u5229\u6709\u6538\u5F80\u3002\u66F7\u4E4B\u7528\uFF1F\u4E8C\u7C0B\u53EF\u7528\u4EAB\u3002",
+    yaoci: [
+      "\u5DF2\u4E8B\u9044\u5F80\uFF0C\u65E0\u548E\uFF0C\u914C\u635F\u4E4B\u3002",
+      "\u5229\u8D1E\uFF0C\u5F81\u51F6\uFF0C\u5F17\u635F\u76CA\u4E4B\u3002",
+      "\u4E09\u4EBA\u884C\uFF0C\u5219\u635F\u4E00\u4EBA\uFF1B\u4E00\u4EBA\u884C\uFF0C\u5219\u5F97\u5176\u53CB\u3002",
+      "\u635F\u5176\u75BE\uFF0C\u4F7F\u9044\u6709\u559C\uFF0C\u65E0\u548E\u3002",
+      "\u6216\u76CA\u4E4B\uFF0C\u5341\u670B\u4E4B\u9F9F\u5F17\u514B\u8FDD\uFF0C\u5143\u5409\u3002",
+      "\u5F17\u635F\u76CA\u4E4B\uFF0C\u65E0\u548E\uFF0C\u8D1E\u5409\uFF0C\u5229\u6709\u6538\u5F80\uFF0C\u5F97\u81E3\u65E0\u5BB6\u3002"
+    ]
+  },
+  {
+    lines: "100011",
+    name: "\u98CE\u96F7\u76CA",
+    guaci: "\u5229\u6709\u6538\u5F80\uFF0C\u5229\u6D89\u5927\u5DDD\u3002",
+    yaoci: [
+      "\u5229\u7528\u4E3A\u5927\u4F5C\uFF0C\u5143\u5409\uFF0C\u65E0\u548E\u3002",
+      "\u6216\u76CA\u4E4B\uFF0C\u5341\u670B\u4E4B\u9F9F\u5F17\u514B\u8FDD\uFF0C\u6C38\u8D1E\u5409\u3002\u738B\u7528\u4EAB\u4E8E\u5E1D\uFF0C\u5409\u3002",
+      "\u76CA\u4E4B\u7528\u51F6\u4E8B\uFF0C\u65E0\u548E\u3002\u6709\u5B5A\u4E2D\u884C\uFF0C\u544A\u516C\u7528\u572D\u3002",
+      "\u4E2D\u884C\uFF0C\u544A\u516C\u4ECE\uFF0C\u5229\u7528\u4E3A\u4F9D\u8FC1\u56FD\u3002",
+      "\u6709\u5B5A\u60E0\u5FC3\uFF0C\u52FF\u95EE\u5143\u5409\uFF0C\u6709\u5B5A\u60E0\u6211\u5FB7\u3002",
+      "\u83AB\u76CA\u4E4B\uFF0C\u6216\u51FB\u4E4B\uFF0C\u7ACB\u5FC3\u52FF\u6052\uFF0C\u51F6\u3002"
+    ]
+  },
+  {
+    lines: "111110",
+    name: "\u6CFD\u5929\u592C",
+    guaci: "\u626C\u4E8E\u738B\u5EAD\uFF0C\u5B5A\u53F7\uFF0C\u6709\u5389\uFF0C\u544A\u81EA\u9091\uFF0C\u4E0D\u5229\u5373\u620E\uFF0C\u5229\u6709\u6538\u5F80\u3002",
+    yaoci: [
+      "\u58EE\u4E8E\u524D\u8DBE\uFF0C\u5F80\u4E0D\u80DC\uFF0C\u4E3A\u548E\u3002",
+      "\u60D5\u53F7\uFF0C\u83AB\u591C\u6709\u620E\uFF0C\u52FF\u6064\u3002",
+      "\u58EE\u4E8E\u9804\uFF0C\u6709\u51F6\u3002\u541B\u5B50\u592C\u592C\uFF0C\u72EC\u884C\u9047\u96E8\uFF0C\u82E5\u6FE1\u6709\u6120\uFF0C\u65E0\u548E\u3002",
+      "\u81C0\u65E0\u80A4\uFF0C\u5176\u884C\u6B21\u4E14\u3002\u7275\u7F8A\u6094\u4EA1\uFF0C\u95FB\u8A00\u4E0D\u4FE1\u3002",
+      "\u82CB\u9646\u592C\u592C\uFF0C\u4E2D\u884C\u65E0\u548E\u3002",
+      "\u65E0\u53F7\uFF0C\u7EC8\u6709\u51F6\u3002"
+    ]
+  },
+  {
+    lines: "011111",
+    name: "\u5929\u98CE\u59E4",
+    guaci: "\u5973\u58EE\uFF0C\u52FF\u7528\u53D6\u5973\u3002",
+    yaoci: [
+      "\u7CFB\u4E8E\u91D1\u67C5\uFF0C\u8D1E\u5409\u3002\u6709\u6538\u5F80\uFF0C\u89C1\u51F6\uFF0C\u7FB8\u8C55\u5B5A\u8E62\u8E85\u3002",
+      "\u5305\u6709\u9C7C\uFF0C\u65E0\u548E\uFF0C\u4E0D\u5229\u5BBE\u3002",
+      "\u81C0\u65E0\u80A4\uFF0C\u5176\u884C\u6B21\u4E14\uFF0C\u5389\uFF0C\u65E0\u5927\u548E\u3002",
+      "\u5305\u65E0\u9C7C\uFF0C\u8D77\u51F6\u3002",
+      "\u4EE5\u675E\u5305\u74DC\uFF0C\u542B\u7AE0\uFF0C\u6709\u9668\u81EA\u5929\u3002",
+      "\u59E4\u5176\u89D2\uFF0C\u541D\uFF0C\u65E0\u548E\u3002"
+    ]
+  },
+  {
+    lines: "000110",
+    name: "\u6CFD\u5730\u8403",
+    guaci: "\u4EA8\u3002\u738B\u5047\u6709\u5E99\uFF0C\u5229\u89C1\u5927\u4EBA\uFF0C\u4EA8\uFF0C\u5229\u8D1E\u3002\u7528\u5927\u7272\u5409\uFF0C\u5229\u6709\u6538\u5F80\u3002",
+    yaoci: [
+      "\u6709\u5B5A\u4E0D\u7EC8\uFF0C\u4E43\u4E71\u4E43\u8403\uFF0C\u82E5\u53F7\uFF0C\u4E00\u63E1\u4E3A\u7B11\uFF0C\u52FF\u6064\uFF0C\u5F80\u65E0\u548E\u3002",
+      "\u5F15\u5409\uFF0C\u65E0\u548E\uFF0C\u5B5A\u4E43\u5229\u7528\u79B4\u3002",
+      "\u8403\u5982\uFF0C\u55DF\u5982\uFF0C\u65E0\u6538\u5229\uFF0C\u5F80\u65E0\u548E\uFF0C\u5C0F\u541D\u3002",
+      "\u5927\u5409\uFF0C\u65E0\u548E\u3002",
+      "\u8403\u6709\u4F4D\uFF0C\u65E0\u548E\u3002\u532A\u5B5A\uFF0C\u5143\u6C38\u8D1E\uFF0C\u6094\u4EA1\u3002",
+      "\u8D4D\u54A8\u6D95\u6D1F\uFF0C\u65E0\u548E\u3002"
+    ]
+  },
+  {
+    lines: "011000",
+    name: "\u5730\u98CE\u5347",
+    guaci: "\u5143\u4EA8\uFF0C\u7528\u89C1\u5927\u4EBA\uFF0C\u52FF\u6064\uFF0C\u5357\u5F81\u5409\u3002",
+    yaoci: [
+      "\u5141\u5347\uFF0C\u5927\u5409\u3002",
+      "\u5B5A\u4E43\u5229\u7528\u79B4\uFF0C\u65E0\u548E\u3002",
+      "\u5347\u865A\u9091\u3002",
+      "\u738B\u7528\u4EA8\u4E8E\u5C90\u5C71\uFF0C\u5409\uFF0C\u65E0\u548E\u3002",
+      "\u8D1E\u5409\uFF0C\u5347\u9636\u3002",
+      "\u51A5\u5347\uFF0C\u5229\u4E8E\u4E0D\u606F\u4E4B\u8D1E\u3002"
+    ]
+  },
+  {
+    lines: "010110",
+    name: "\u6CFD\u6C34\u56F0",
+    guaci: "\u4EA8\uFF0C\u8D1E\uFF0C\u5927\u4EBA\u5409\uFF0C\u65E0\u548E\uFF0C\u6709\u8A00\u4E0D\u4FE1\u3002",
+    yaoci: [
+      "\u81C0\u56F0\u4E8E\u682A\u6728\uFF0C\u5165\u4E8E\u5E7D\u8C37\uFF0C\u4E09\u5C81\u4E0D\u89CC\u3002",
+      "\u56F0\u4E8E\u9152\u98DF\uFF0C\u6731\u7EC2\u65B9\u6765\uFF0C\u5229\u7528\u4EA8\u7940\uFF0C\u5F81\u51F6\uFF0C\u65E0\u548E\u3002",
+      "\u56F0\u4E8E\u77F3\uFF0C\u636E\u4E8E\u84BA\u85DC\uFF0C\u5165\u4E8E\u5176\u5BAB\uFF0C\u4E0D\u89C1\u5176\u59BB\uFF0C\u51F6\u3002",
+      "\u6765\u5F90\u5F90\uFF0C\u56F0\u4E8E\u91D1\u8F66\uFF0C\u541D\uFF0C\u6709\u7EC8\u3002",
+      "\u5293\u5216\uFF0C\u56F0\u4E8E\u8D64\u7EC2\uFF0C\u4E43\u5F90\u6709\u8BF4\uFF0C\u5229\u7528\u796D\u7940\u3002",
+      "\u56F0\u4E8E\u845B\u85DF\uFF0C\u4E8E\u81F2\u537C\uFF0C\u66F0\u52A8\u6094\uFF0C\u6709\u6094\uFF0C\u5F81\u5409\u3002"
+    ]
+  },
+  {
+    lines: "011010",
+    name: "\u6C34\u98CE\u4E95",
+    guaci: "\u6539\u9091\u4E0D\u6539\u4E95\uFF0C\u65E0\u4E27\u65E0\u5F97\uFF0C\u5F80\u6765\u4E95\u4E95\u3002\u6C54\u81F3\uFF0C\u4EA6\u672A\u7E58\u4E95\uFF0C\u7FB8\u5176\u74F6\uFF0C\u51F6\u3002",
+    yaoci: [
+      "\u4E95\u6CE5\u4E0D\u98DF\uFF0C\u65E7\u4E95\u65E0\u79BD\u3002",
+      "\u4E95\u8C37\u5C04\u9C8B\uFF0C\u74EE\u655D\u6F0F\u3002",
+      "\u4E95\u6E2B\u4E0D\u98DF\uFF0C\u4E3A\u6211\u5FC3\u607B\uFF0C\u53EF\u7528\u6C72\uFF0C\u738B\u660E\uFF0C\u5E76\u53D7\u5176\u798F\u3002",
+      "\u4E95\u7503\uFF0C\u65E0\u548E\u3002",
+      "\u4E95\u51BD\uFF0C\u5BD2\u6CC9\u98DF\u3002",
+      "\u4E95\u6536\u52FF\u5E55\uFF0C\u6709\u5B5A\u5143\u5409\u3002"
+    ]
+  },
+  {
+    lines: "101110",
+    name: "\u6CFD\u706B\u9769",
+    guaci: "\u5DF2\u65E5\u4E43\u5B5A\uFF0C\u5143\u4EA8\uFF0C\u5229\u8D1E\uFF0C\u6094\u4EA1\u3002",
+    yaoci: [
+      "\u5DE9\u7528\u9EC4\u725B\u4E4B\u9769\u3002",
+      "\u5DF2\u65E5\u4E43\u9769\u4E4B\uFF0C\u5F81\u5409\uFF0C\u65E0\u548E\u3002",
+      "\u5F81\u51F6\uFF0C\u8D1E\u5389\uFF0C\u9769\u8A00\u4E09\u5C31\uFF0C\u6709\u5B5A\u3002",
+      "\u6094\u4EA1\uFF0C\u6709\u5B5A\u6539\u547D\uFF0C\u5409\u3002",
+      "\u5927\u4EBA\u864E\u53D8\uFF0C\u672A\u5360\u6709\u5B5A\u3002",
+      "\u541B\u5B50\u8C79\u53D8\uFF0C\u5C0F\u4EBA\u9769\u9762\uFF0C\u5F81\u51F6\uFF0C\u5C45\u8D1E\u5409\u3002"
+    ]
+  },
+  {
+    lines: "011101",
+    name: "\u706B\u98CE\u9F0E",
+    guaci: "\u5143\u5409\uFF0C\u4EA8\u3002",
+    yaoci: [
+      "\u9F0E\u98A0\u8DBE\uFF0C\u5229\u51FA\u5426\uFF0C\u5F97\u59BE\u4EE5\u5176\u5B50\uFF0C\u65E0\u548E\u3002",
+      "\u9F0E\u6709\u5B9E\uFF0C\u6211\u4EC7\u6709\u75BE\uFF0C\u4E0D\u6211\u80FD\u5373\uFF0C\u5409\u3002",
+      "\u9F0E\u8033\u9769\uFF0C\u5176\u884C\u585E\uFF0C\u96C9\u818F\u4E0D\u98DF\uFF0C\u65B9\u96E8\u4E8F\u6094\uFF0C\u7EC8\u5409\u3002",
+      "\u9F0E\u6298\u8DB3\uFF0C\u8986\u516C\u9917\uFF0C\u5176\u5F62\u6E25\uFF0C\u51F6\u3002",
+      "\u9F0E\u9EC4\u8033\u91D1\u94C9\uFF0C\u5229\u8D1E\u3002",
+      "\u9F0E\u7389\u94C9\uFF0C\u5927\u5409\uFF0C\u65E0\u4E0D\u5229\u3002"
+    ]
+  },
+  {
+    lines: "100100",
+    name: "\u9707\u4E3A\u96F7",
+    guaci: "\u4EA8\u3002\u9707\u6765\u8669\u8669\uFF0C\u7B11\u8A00\u54D1\u54D1\u3002\u9707\u60CA\u767E\u91CC\uFF0C\u4E0D\u4E27\u5315\u9B2F\u3002",
+    yaoci: [
+      "\u9707\u6765\u8669\u8669\uFF0C\u540E\u7B11\u8A00\u54D1\u54D1\uFF0C\u5409\u3002",
+      "\u9707\u6765\u5389\uFF0C\u4EBF\u4E27\u8D1D\uFF0C\u8DFB\u4E8E\u4E5D\u9675\uFF0C\u52FF\u9010\uFF0C\u4E03\u65E5\u5F97\u3002",
+      "\u9707\u82CF\u82CF\uFF0C\u9707\u884C\u65E0\u771A\u3002",
+      "\u9707\u9042\u6CE5\u3002",
+      "\u9707\u5F80\u6765\u5389\uFF0C\u4EBF\u65E0\u4E27\uFF0C\u6709\u4E8B\u3002",
+      "\u9707\u7D22\u7D22\uFF0C\u89C6\u77CD\u77CD\uFF0C\u5F81\u51F6\u3002\u9707\u4E0D\u4E8E\u5176\u8EAC\uFF0C\u4E8E\u5176\u90BB\uFF0C\u65E0\u548E\u3002\u5A5A\u5ABE\u6709\u8A00\u3002"
+    ]
+  },
+  {
+    lines: "001001",
+    name: "\u826E\u4E3A\u5C71",
+    guaci: "\u826E\u5176\u80CC\uFF0C\u4E0D\u83B7\u5176\u8EAB\uFF0C\u884C\u5176\u5EAD\uFF0C\u4E0D\u89C1\u5176\u4EBA\uFF0C\u65E0\u548E\u3002",
+    yaoci: [
+      "\u826E\u5176\u8DBE\uFF0C\u65E0\u548E\uFF0C\u5229\u6C38\u8D1E\u3002",
+      "\u826E\u5176\u8153\uFF0C\u4E0D\u62EF\u5176\u968F\uFF0C\u5176\u5FC3\u4E0D\u5FEB\u3002",
+      "\u826E\u5176\u9650\uFF0C\u5217\u5176\u5924\uFF0C\u5389\u85B0\u5FC3\u3002",
+      "\u826E\u5176\u8EAB\uFF0C\u65E0\u548E\u3002",
+      "\u826E\u5176\u8F85\uFF0C\u8A00\u6709\u5E8F\uFF0C\u6094\u4EA1\u3002",
+      "\u6566\u826E\uFF0C\u5409\u3002"
+    ]
+  },
+  {
+    lines: "001011",
+    name: "\u98CE\u5C71\u6E10",
+    guaci: "\u5973\u5F52\uFF0C\u5409\uFF0C\u5229\u8D1E\u3002",
+    yaoci: [
+      "\u9E3F\u6E10\u4E8E\u5E72\uFF0C\u5C0F\u5B50\u5389\uFF0C\u6709\u8A00\uFF0C\u65E0\u548E\u3002",
+      "\u9E3F\u6E10\u4E8E\u78D0\uFF0C\u996E\u98DF\u884E\u884E\uFF0C\u5409\u3002",
+      "\u9E3F\u6E10\u4E8E\u9646\uFF0C\u592B\u5F81\u4E0D\u590D\uFF0C\u5987\u5B55\u4E0D\u80B2\uFF0C\u51F6\uFF1B\u5229\u5FA1\u5BC7\u3002",
+      "\u9E3F\u6E10\u4E8E\u6728\uFF0C\u6216\u5F97\u5176\u6877\uFF0C\u65E0\u548E\u3002",
+      "\u9E3F\u6E10\u4E8E\u9675\uFF0C\u5987\u4E09\u5C81\u4E0D\u5B55\uFF0C\u7EC8\u83AB\u4E4B\u80DC\uFF0C\u5409\u3002",
+      "\u9E3F\u6E10\u4E8E\u9646\uFF0C\u5176\u7FBD\u53EF\u7528\u4E3A\u4EEA\uFF0C\u5409\u3002"
+    ]
+  },
+  {
+    lines: "110100",
+    name: "\u96F7\u6CFD\u5F52\u59B9",
+    guaci: "\u5F81\u51F6\uFF0C\u65E0\u6538\u5229\u3002",
+    yaoci: [
+      "\u5F52\u59B9\u4EE5\u5A23\uFF0C\u8DDB\u80FD\u5C65\uFF0C\u5F81\u5409\u3002",
+      "\u7707\u80FD\u89C6\uFF0C\u5229\u5E7D\u4EBA\u4E4B\u8D1E\u3002",
+      "\u5F52\u59B9\u4EE5\u987B\uFF0C\u53CD\u5F52\u4EE5\u5A23\u3002",
+      "\u5F52\u59B9\u6106\u671F\uFF0C\u8FDF\u5F52\u6709\u65F6\u3002",
+      "\u5E1D\u4E59\u5F52\u59B9\uFF0C\u5176\u541B\u4E4B\u8882\uFF0C\u4E0D\u5982\u5176\u5A23\u4E4B\u8882\u826F\uFF0C\u6708\u51E0\u671B\uFF0C\u5409\u3002",
+      "\u5973\u627F\u7B50\u65E0\u5B9E\uFF0C\u58EB\u5232\u7F8A\u65E0\u8840\uFF0C\u65E0\u6538\u5229\u3002"
+    ]
+  },
+  {
+    lines: "101100",
+    name: "\u96F7\u706B\u4E30",
+    guaci: "\u4EA8\uFF0C\u738B\u5047\u4E4B\uFF0C\u52FF\u5FE7\uFF0C\u5B9C\u65E5\u4E2D\u3002",
+    yaoci: [
+      "\u9047\u5176\u914D\u4E3B\uFF0C\u867D\u65EC\u65E0\u548E\uFF0C\u5F80\u6709\u5C1A\u3002",
+      "\u4E30\u5176\u8500\uFF0C\u65E5\u4E2D\u89C1\u6597\uFF0C\u5F80\u5F97\u7591\u75BE\uFF0C\u6709\u5B5A\u53D1\u82E5\uFF0C\u5409\u3002",
+      "\u4E30\u5176\u6C9B\uFF0C\u65E5\u4E2D\u89C1\u6CAC\uFF0C\u6298\u5176\u53F3\u80B1\uFF0C\u65E0\u548E\u3002",
+      "\u4E30\u5176\u8500\uFF0C\u65E5\u4E2D\u89C1\u6597\uFF0C\u9047\u5176\u5937\u4E3B\uFF0C\u5409\u3002",
+      "\u6765\u7AE0\uFF0C\u6709\u5E86\u8A89\uFF0C\u5409\u3002",
+      "\u4E30\u5176\u5C4B\uFF0C\u8500\u5176\u5BB6\uFF0C\u7AA5\u5176\u6237\uFF0C\u9612\u5176\u65E0\u4EBA\uFF0C\u4E09\u5C81\u4E0D\u89CC\uFF0C\u51F6\u3002"
+    ]
+  },
+  {
+    lines: "001101",
+    name: "\u706B\u5C71\u65C5",
+    guaci: "\u5C0F\u4EA8\uFF0C\u65C5\u8D1E\u5409\u3002",
+    yaoci: [
+      "\u65C5\u7410\u7410\uFF0C\u65AF\u5176\u6240\u53D6\u707E\u3002",
+      "\u65C5\u5373\u6B21\uFF0C\u6000\u5176\u8D44\uFF0C\u5F97\u50EE\u4EC6\u8D1E\u3002",
+      "\u65C5\u711A\u5176\u6B21\uFF0C\u4E27\u5176\u50EE\u4EC6\uFF0C\u8D1E\u5389\u3002",
+      "\u65C5\u4E8E\u5904\uFF0C\u5F97\u5176\u8D44\u65A7\uFF0C\u6211\u5FC3\u4E0D\u5FEB\u3002",
+      "\u5C04\u96C9\uFF0C\u4E00\u77E2\u4EA1\uFF0C\u7EC8\u4EE5\u8A89\u547D\u3002",
+      "\u9E1F\u711A\u5176\u5DE2\uFF0C\u65C5\u4EBA\u5148\u7B11\u540E\u53F7\u54B7\uFF0C\u4E27\u725B\u4E8E\u6613\uFF0C\u51F6\u3002"
+    ]
+  },
+  {
+    lines: "011011",
+    name: "\u5DFD\u4E3A\u98CE",
+    guaci: "\u5C0F\u4EA8\uFF0C\u5229\u6709\u6538\u5F80\uFF0C\u5229\u89C1\u5927\u4EBA\u3002",
+    yaoci: [
+      "\u8FDB\u9000\uFF0C\u5229\u6B66\u4EBA\u4E4B\u8D1E\u3002",
+      "\u5DFD\u5728\u5E8A\u4E0B\uFF0C\u7528\u53F2\u5DEB\u7EB7\u82E5\uFF0C\u5409\uFF0C\u65E0\u548E\u3002",
+      "\u9891\u5DFD\uFF0C\u541D\u3002",
+      "\u6094\u4EA1\uFF0C\u7530\u83B7\u4E09\u54C1\u3002",
+      "\u8D1E\u5409\uFF0C\u6094\u4EA1\uFF0C\u65E0\u4E0D\u5229\u3002\u65E0\u521D\u6709\u7EC8\uFF0C\u5148\u5E9A\u4E09\u65E5\uFF0C\u540E\u5E9A\u4E09\u65E5\uFF0C\u5409\u3002",
+      "\u5DFD\u5728\u5E8A\u4E0B\uFF0C\u4E27\u5176\u8D44\u65A7\uFF0C\u8D1E\u51F6\u3002"
+    ]
+  },
+  {
+    lines: "110110",
+    name: "\u5151\u4E3A\u6CFD",
+    guaci: "\u4EA8\uFF0C\u5229\u8D1E\u3002",
+    yaoci: [
+      "\u548C\u5151\uFF0C\u5409\u3002",
+      "\u5B5A\u5151\uFF0C\u5409\uFF0C\u6094\u4EA1\u3002",
+      "\u6765\u5151\uFF0C\u51F6\u3002",
+      "\u5546\u5151\uFF0C\u672A\u5B81\uFF0C\u4ECB\u75BE\u6709\u559C\u3002",
+      "\u5B5A\u4E8E\u5265\uFF0C\u6709\u5389\u3002",
+      "\u5F15\u5151\u3002"
+    ]
+  },
+  {
+    lines: "010011",
+    name: "\u98CE\u6C34\u6DA3",
+    guaci: "\u4EA8\uFF0C\u738B\u5047\u6709\u5E99\uFF0C\u5229\u6D89\u5927\u5DDD\uFF0C\u5229\u8D1E\u3002",
+    yaoci: [
+      "\u7528\u62EF\u9A6C\u58EE\uFF0C\u5409\u3002",
+      "\u6DA3\u5954\u5176\u673A\uFF0C\u6094\u4EA1\u3002",
+      "\u6DA3\u5176\u8EAC\uFF0C\u65E0\u6094\u3002",
+      "\u6DA3\u5176\u7FA4\uFF0C\u5143\u5409\u3002\u6DA3\u6709\u4E18\uFF0C\u532A\u5937\u6240\u601D\u3002",
+      "\u6DA3\u6C57\u5176\u5927\u53F7\uFF0C\u6DA3\u738B\u5C45\uFF0C\u65E0\u548E\u3002",
+      "\u6DA3\u5176\u8840\uFF0C\u53BB\u9016\u51FA\uFF0C\u65E0\u548E\u3002"
+    ]
+  },
+  {
+    lines: "110010",
+    name: "\u6C34\u6CFD\u8282",
+    guaci: "\u4EA8\u3002\u82E6\u8282\u4E0D\u53EF\u8D1E\u3002",
+    yaoci: [
+      "\u4E0D\u51FA\u6237\u5EAD\uFF0C\u65E0\u548E\u3002",
+      "\u4E0D\u51FA\u95E8\u5EAD\uFF0C\u51F6\u3002",
+      "\u4E0D\u8282\u82E5\uFF0C\u5219\u55DF\u82E5\uFF0C\u65E0\u548E\u3002",
+      "\u5B89\u8282\uFF0C\u4EA8\u3002",
+      "\u7518\u8282\uFF0C\u5409\uFF1B\u5F80\u6709\u5C1A\u3002",
+      "\u82E6\u8282\uFF0C\u8D1E\u51F6\uFF0C\u6094\u4EA1\u3002"
+    ]
+  },
+  {
+    lines: "110011",
+    name: "\u98CE\u6CFD\u4E2D\u5B5A",
+    guaci: "\u8C5A\u9C7C\u5409\uFF0C\u5229\u6D89\u5927\u5DDD\uFF0C\u5229\u8D1E\u3002",
+    yaoci: [
+      "\u865E\u5409\uFF0C\u6709\u5B83\u4E0D\u71D5\u3002",
+      "\u9E23\u9E64\u5728\u9634\uFF0C\u5176\u5B50\u548C\u4E4B\uFF0C\u6211\u6709\u597D\u7235\uFF0C\u543E\u4E0E\u5C14\u9761\u4E4B\u3002",
+      "\u5F97\u654C\uFF0C\u6216\u9F13\u6216\u7F62\uFF0C\u6216\u6CE3\u6216\u6B4C\u3002",
+      "\u6708\u65E2\u671B\uFF0C\u9A6C\u5339\u4EA1\uFF0C\u65E0\u548E\u3002",
+      "\u6709\u5B5A\u631B\u5982\uFF0C\u65E0\u548E\u3002",
+      "\u7FF0\u97F3\u767B\u4E8E\u5929\uFF0C\u8D1E\u51F6\u3002"
+    ]
+  },
+  {
+    lines: "001100",
+    name: "\u96F7\u5C71\u5C0F\u8FC7",
+    guaci: "\u4EA8\uFF0C\u5229\u8D1E\u3002\u53EF\u5C0F\u4E8B\uFF0C\u4E0D\u53EF\u5927\u4E8B\u3002\u98DE\u9E1F\u9057\u4E4B\u97F3\uFF0C\u4E0D\u5B9C\u4E0A\uFF0C\u5B9C\u4E0B\uFF0C\u5927\u5409\u3002",
+    yaoci: [
+      "\u98DE\u9E1F\u4EE5\u51F6\u3002",
+      "\u8FC7\u5176\u7956\uFF0C\u9047\u5176\u59A3\uFF1B\u4E0D\u53CA\u5176\u541B\uFF0C\u9047\u5176\u81E3\uFF1B\u65E0\u548E\u3002",
+      "\u5F17\u8FC7\u9632\u4E4B\uFF0C\u4ECE\u6216\u6215\u4E4B\uFF0C\u51F6\u3002",
+      "\u65E0\u548E\uFF0C\u5F17\u8FC7\u9047\u4E4B\u3002\u5F80\u5389\u5FC5\u6212\uFF0C\u52FF\u7528\u6C38\u8D1E\u3002",
+      "\u5BC6\u4E91\u4E0D\u96E8\uFF0C\u81EA\u6211\u897F\u90CA\uFF0C\u516C\u5F0B\u53D6\u5F7C\u5728\u7A74\u3002",
+      "\u5F17\u9047\u8FC7\u4E4B\uFF0C\u98DE\u9E1F\u79BB\u4E4B\uFF0C\u51F6\uFF0C\u662F\u8C13\u707E\u771A\u3002"
+    ]
+  },
+  {
+    lines: "101010",
+    name: "\u6C34\u706B\u65E2\u6D4E",
+    guaci: "\u4EA8\u5C0F\uFF0C\u5229\u8D1E\uFF0C\u521D\u5409\u7EC8\u4E71\u3002",
+    yaoci: [
+      "\u66F3\u5176\u8F6E\uFF0C\u6FE1\u5176\u5C3E\uFF0C\u65E0\u548E\u3002",
+      "\u5987\u4E27\u5176\u8300\uFF0C\u52FF\u9010\uFF0C\u4E03\u65E5\u5F97\u3002",
+      "\u9AD8\u5B97\u4F10\u9B3C\u65B9\uFF0C\u4E09\u5E74\u514B\u4E4B\uFF0C\u5C0F\u4EBA\u52FF\u7528\u3002",
+      "\u7E7B\u6709\u8863\u88BD\uFF0C\u7EC8\u65E5\u6212\u3002",
+      "\u4E1C\u90BB\u6740\u725B\uFF0C\u4E0D\u5982\u897F\u90BB\u4E4B\u79B4\u796D\uFF0C\u5B9E\u53D7\u5176\u798F\u3002",
+      "\u6FE1\u5176\u9996\uFF0C\u5389\u3002"
+    ]
+  },
+  {
+    lines: "010101",
+    name: "\u706B\u6C34\u672A\u6D4E",
+    guaci: "\u4EA8\u3002\u5C0F\u72D0\u6C54\u6D4E\uFF0C\u6FE1\u5176\u5C3E\uFF0C\u65E0\u6538\u5229\u3002",
+    yaoci: [
+      "\u6FE1\u5176\u5C3E\uFF0C\u541D\u3002",
+      "\u66F3\u5176\u8F6E\uFF0C\u8D1E\u5409\u3002",
+      "\u672A\u6D4E\uFF0C\u5F81\u51F6\uFF0C\u5229\u6D89\u5927\u5DDD\u3002",
+      "\u8D1E\u5409\uFF0C\u6094\u4EA1\uFF0C\u9707\u7528\u4F10\u9B3C\u65B9\uFF0C\u4E09\u5E74\u6709\u8D4F\u4E8E\u5927\u56FD\u3002",
+      "\u8D1E\u5409\uFF0C\u65E0\u6094\uFF0C\u541B\u5B50\u4E4B\u5149\uFF0C\u6709\u5B5A\uFF0C\u5409\u3002",
+      "\u6709\u5B5A\u4E8E\u996E\u9152\uFF0C\u65E0\u548E\uFF0C\u6FE1\u5176\u9996\uFF0C\u6709\u5B5A\u5931\u662F\u3002"
+    ]
+  }
+];
+var GUA_TEXT_ENTRIES = Object.freeze(ROWS);
+var BY_LINES = new Map(ROWS.map((row) => [row.lines, row]));
+function yaoLabel(lines, index) {
+  const polarity = lines[index] === "1" ? "\u4E5D" : "\u516D";
+  if (index === 0) return `\u521D${polarity}`;
+  if (index === 5) return `\u4E0A${polarity}`;
+  return `${polarity}${["\u4E8C", "\u4E09", "\u56DB", "\u4E94"][index - 1]}`;
+}
+function resolveGuaTextIndex(previous, next, activeIndex) {
+  if (next.length === 0) return null;
+  const fallback = Number.isInteger(activeIndex) ? Math.min(Math.max(activeIndex, 0), next.length - 1) : 0;
+  const active = previous[activeIndex];
+  if (!active) return fallback;
+  const unchangedIndex = next.indexOf(active);
+  return unchangedIndex >= 0 ? unchangedIndex : fallback;
+}
+function getGuaTextModel(block) {
+  const entry = BY_LINES.get(block.lines);
+  if (!entry) return null;
+  const dong = Array.from({ length: 6 }, (_, index) => block.lineAttrs?.[index]?.dong === true);
+  return {
+    name: entry.name,
+    guaci: entry.guaci,
+    yaoci: entry.yaoci.map((text2, index) => ({
+      label: yaoLabel(block.lines, index),
+      text: text2,
+      dong: dong[index] === true
+    })),
+    extra: entry.extra === void 0 ? void 0 : {
+      label: block.lines === "111111" ? "\u7528\u4E5D" : "\u7528\u516D",
+      text: entry.extra,
+      dong: dong.every(Boolean)
+    }
+  };
+}
+
+// src/ui/GuaTextView.ts
+var VIEW_TYPE_GUA_TEXT = "shushu-workshop-gua-text";
+var GuaTextView = class extends import_obsidian6.ItemView {
+  constructor(leaf) {
+    super(leaf);
+    this.group = [];
+    this.activeIndex = null;
+  }
+  getViewType() {
+    return VIEW_TYPE_GUA_TEXT;
+  }
+  getDisplayText() {
+    return "\u672F\u6570\u5DE5\u574A \xB7 \u7ECF\u6587";
+  }
+  getIcon() {
+    return "book-open";
+  }
+  async onOpen() {
+    this.render();
+  }
+  async onClose() {
+    this.group = [];
+    this.activeIndex = null;
+    this.contentEl.empty();
+  }
+  setGroup(group, index) {
+    if (group.length === 0) {
+      this.clear();
+      return;
+    }
+    this.group = group;
+    this.activeIndex = Number.isInteger(index) ? Math.min(Math.max(index, 0), group.length - 1) : 0;
+    this.render();
+  }
+  updateGroup(group) {
+    const nextIndex = this.activeIndex === null ? group.length > 0 ? 0 : null : resolveGuaTextIndex(this.group, group, this.activeIndex);
+    this.group = group;
+    this.activeIndex = nextIndex;
+    this.render();
+  }
+  clear() {
+    this.group = [];
+    this.activeIndex = null;
+    this.render();
+  }
+  render() {
+    this.contentEl.addClass("yigua-text-view");
+    this.contentEl.empty();
+    const block = this.activeIndex === null ? void 0 : this.group[this.activeIndex];
+    if (!block) {
+      this.contentEl.createDiv({
+        cls: "yigua-text-empty",
+        text: "\u70B9\u51FB\u5366\u8C61\u5361\u7247\u6216\u53F3\u4FA7\u9884\u89C8\u7684\u201C\u7ECF\u6587\u201D\u6309\u94AE\uFF0C\u5728\u8FD9\u91CC\u67E5\u770B\u5366\u8F9E\u3001\u723B\u8F9E\u3002"
+      });
+      return;
+    }
+    if (this.group.length > 1) this.renderTabs();
+    const model = getGuaTextModel(block);
+    if (!model) {
+      this.contentEl.createDiv({ cls: "yigua-error", text: "\u672A\u627E\u5230\u6B64\u5366\u7684\u5366\u8F9E\u3001\u723B\u8F9E\u3002" });
+      return;
+    }
+    const header = this.contentEl.createDiv({ cls: "yigua-text-header" });
+    header.createEl("h2", { cls: "yigua-text-title", text: model.name });
+    if (block.label) header.createDiv({ cls: "yigua-text-subtitle", text: block.label });
+    const body = this.contentEl.createDiv({ cls: "yigua-text-body" });
+    const judgment = body.createDiv({ cls: "yigua-text-judgment" });
+    judgment.createEl("h3", { text: "\u5366\u8F9E" });
+    judgment.createEl("p", { text: model.guaci });
+    const list = body.createDiv({ cls: "yigua-text-yaos" });
+    for (const line of [...model.yaoci].reverse()) this.renderLine(list, line);
+    if (model.extra) this.renderLine(list, model.extra);
+  }
+  renderTabs() {
+    const tabs = this.contentEl.createDiv({ cls: "yigua-text-tabs" });
+    tabs.setAttribute("role", "tablist");
+    this.group.forEach((block, index) => {
+      const active = index === this.activeIndex;
+      const tab = tabs.createEl("button", {
+        cls: `yigua-text-tab${active ? " is-active" : ""}`,
+        text: this.tabLabel(block, index)
+      });
+      tab.type = "button";
+      tab.setAttribute("role", "tab");
+      tab.setAttribute("aria-selected", String(active));
+      tab.addEventListener("click", () => {
+        this.activeIndex = index;
+        this.render();
+      });
+    });
+  }
+  tabLabel(block, index) {
+    return block.label ?? getGuaTextModel(block)?.name ?? `\u5366\u8C61 ${index + 1}`;
+  }
+  renderLine(parent, line) {
+    const row = parent.createDiv({ cls: `yigua-text-yao${line.dong ? " is-dong" : ""}` });
+    row.createSpan({ cls: "yigua-text-yao-label", text: line.label });
+    row.createDiv({ cls: "yigua-text-yao-value", text: line.text });
+    if (line.dong) row.createSpan({ cls: "yigua-text-dong", text: "\u52A8" });
+  }
+};
+
+// src/ui/GuaView.ts
+var import_obsidian7 = require("obsidian");
 var VIEW_TYPE_GUA = "shushu-workshop-gua";
-var GuaView = class extends import_obsidian6.ItemView {
-  constructor(leaf, getMarkdownTarget) {
+var GuaView = class extends import_obsidian7.ItemView {
+  constructor(leaf, getMarkdownTarget, showText) {
     super(leaf);
     this.getMarkdownTarget = getMarkdownTarget;
+    this.showText = showText;
     this.input = null;
     this.candidatesEl = null;
     this.previewEl = null;
@@ -13646,7 +14645,12 @@ var GuaView = class extends import_obsidian6.ItemView {
     }
     this.previewEl.empty();
     if (this.selected) {
-      renderGua(this.previewEl, { block: createGuaBlock(this.selected.lines), interactive: false });
+      const block = createGuaBlock(this.selected.lines);
+      renderGua(this.previewEl, {
+        block,
+        interactive: false,
+        onShowText: () => this.showText(block)
+      });
     } else {
       const query = this.input?.value.trim() ?? "";
       const text2 = query ? "\u8BF7\u4ECE\u5019\u9009\u4E2D\u660E\u786E\u9009\u62E9\u4E00\u4E2A\u5366\uFF1B\u672A\u9009\u62E9\u524D\u4E0D\u4F1A\u63D2\u5165\u3002" : "\u5366\u8C61\u9884\u89C8\u5C06\u5728\u8FD9\u91CC\u663E\u793A\u3002";
@@ -13658,7 +14662,7 @@ var GuaView = class extends import_obsidian6.ItemView {
     if (!this.selected) return;
     const target = this.getMarkdownTarget();
     if (!target?.file || !target.containerEl.isConnected) {
-      new import_obsidian6.Notice("\u8BF7\u5148\u6253\u5F00\u8981\u63D2\u5165\u5366\u8C61\u7684 Markdown \u7B14\u8BB0\u3002");
+      new import_obsidian7.Notice("\u8BF7\u5148\u6253\u5F00\u8981\u63D2\u5165\u5366\u8C61\u7684 Markdown \u7B14\u8BB0\u3002");
       return;
     }
     const editor = target.editor;
@@ -13668,12 +14672,12 @@ var GuaView = class extends import_obsidian6.ItemView {
     editor.replaceSelection(`${prefix}${markdown}
 `);
     editor.focus();
-    new import_obsidian6.Notice(`\u5DF2\u63D2\u5165\uFF1A${this.selected.name}`);
+    new import_obsidian7.Notice(`\u5DF2\u63D2\u5165\uFF1A${this.selected.name}`);
   }
 };
 
 // src/app/settings.ts
-var import_obsidian7 = require("obsidian");
+var import_obsidian8 = require("obsidian");
 
 // src/core/settings.ts
 var MIN_CARD_SCALE = 0.5;
@@ -13690,7 +14694,7 @@ function normalizeCardScale(value) {
 var DEFAULT_SETTINGS = {
   cardScale: DEFAULT_CARD_SCALE
 };
-var ShushuWorkshopSettingTab = class extends import_obsidian7.PluginSettingTab {
+var ShushuWorkshopSettingTab = class extends import_obsidian8.PluginSettingTab {
   constructor(app, plugin) {
     super(app, plugin);
     this.plugin = plugin;
@@ -13701,7 +14705,7 @@ var ShushuWorkshopSettingTab = class extends import_obsidian7.PluginSettingTab {
     containerEl.createEl("h2", { text: "\u5366\u8C61\u5361\u7247" });
     const scale = normalizeCardScale(this.plugin.settings.cardScale);
     const valueEl = containerEl.createDiv({ text: `${scale.toFixed(2)}\xD7` });
-    new import_obsidian7.Setting(containerEl).setName("\u5361\u7247\u7F29\u653E").setDesc("\u8C03\u8282\u5366\u8C61\u5361\u7247\u7684\u6574\u4F53\u5927\u5C0F\uFF1B\u8C03\u5C0F\u540E\u53EF\u5728\u4E00\u6392\u5185\u5E76\u6392\u66F4\u591A\u5366\uFF08\u5982 0.7 \u5DE6\u53F3\u7EA6\u4E00\u6392 8 \u4E2A\uFF09\u3002").addSlider((slider) => {
+    new import_obsidian8.Setting(containerEl).setName("\u5361\u7247\u7F29\u653E").setDesc("\u8C03\u8282\u5366\u8C61\u5361\u7247\u7684\u6574\u4F53\u5927\u5C0F\uFF1B\u8C03\u5C0F\u540E\u53EF\u5728\u4E00\u6392\u5185\u5E76\u6392\u66F4\u591A\u5366\uFF08\u5982 0.7 \u5DE6\u53F3\u7EA6\u4E00\u6392 8 \u4E2A\uFF09\u3002").addSlider((slider) => {
       slider.setLimits(MIN_CARD_SCALE, MAX_CARD_SCALE, 0.05).setValue(scale).setDynamicTooltip().onChange(async (next) => {
         const normalized = normalizeCardScale(next);
         this.plugin.settings.cardScale = normalized;
@@ -13713,21 +14717,32 @@ var ShushuWorkshopSettingTab = class extends import_obsidian7.PluginSettingTab {
 };
 
 // src/main.ts
-var ShushuWorkshopPlugin = class extends import_obsidian8.Plugin {
+var ShushuWorkshopPlugin = class extends import_obsidian9.Plugin {
   constructor() {
     super(...arguments);
     this.lastMarkdownView = null;
+    this.guaTextOwner = null;
+    this.guaPreviewTextOwner = {};
     this.settings = { ...DEFAULT_SETTINGS };
   }
   async onload() {
     Object.assign(this.settings, await this.loadData());
     this.writeback = new GuaWriteback(this.app);
-    this.lastMarkdownView = this.app.workspace.getActiveViewOfType(import_obsidian8.MarkdownView);
-    this.registerView(VIEW_TYPE_GUA, (leaf) => new GuaView(leaf, () => this.getMarkdownTarget()));
+    this.lastMarkdownView = this.app.workspace.getActiveViewOfType(import_obsidian9.MarkdownView);
+    this.registerView(VIEW_TYPE_GUA_TEXT, (leaf) => new GuaTextView(leaf));
+    this.registerView(VIEW_TYPE_GUA, (leaf) => new GuaView(
+      leaf,
+      () => this.getMarkdownTarget(),
+      (block) => void this.showGuaText(this.guaPreviewTextOwner, [block], 0)
+    ));
     this.registerEvent(this.app.workspace.on("active-leaf-change", (leaf) => {
-      if (leaf?.view instanceof import_obsidian8.MarkdownView) this.lastMarkdownView = leaf.view;
+      if (leaf?.view instanceof import_obsidian9.MarkdownView) this.lastMarkdownView = leaf.view;
     }));
-    registerGuaCodeBlock(this, this.writeback, () => this.settings.cardScale);
+    registerGuaCodeBlock(this, this.writeback, () => this.settings.cardScale, {
+      show: (owner, group, index) => this.showGuaText(owner, group, index),
+      update: (owner, group) => this.updateGuaText(owner, group),
+      clear: (owner) => this.clearGuaText(owner)
+    });
     this.addSettingTab(new ShushuWorkshopSettingTab(this.app, this));
     this.addRibbonIcon("hexagon", "Shushu Workshop\uFF1A\u6253\u5F00\u5366\u8C61\u9762\u677F", () => {
       void this.activateGuaView();
@@ -13743,14 +14758,43 @@ var ShushuWorkshopPlugin = class extends import_obsidian8.Plugin {
     this.app.workspace.trigger("yigua:settings-changed");
   }
   onunload() {
+    this.guaTextOwner = null;
     this.app.workspace.detachLeavesOfType(VIEW_TYPE_GUA);
+    this.app.workspace.detachLeavesOfType(VIEW_TYPE_GUA_TEXT);
   }
   getMarkdownTarget() {
     if (this.lastMarkdownView?.file && this.lastMarkdownView.containerEl.isConnected) {
       return this.lastMarkdownView;
     }
-    const active = this.app.workspace.getActiveViewOfType(import_obsidian8.MarkdownView);
+    const active = this.app.workspace.getActiveViewOfType(import_obsidian9.MarkdownView);
     return active?.file ? active : null;
+  }
+  getGuaTextView() {
+    const view = this.app.workspace.getLeavesOfType(VIEW_TYPE_GUA_TEXT)[0]?.view;
+    return view instanceof GuaTextView ? view : null;
+  }
+  async showGuaText(owner, group, index) {
+    let leaf = this.app.workspace.getLeavesOfType(VIEW_TYPE_GUA_TEXT)[0];
+    if (!leaf) {
+      leaf = this.app.workspace.getRightLeaf(false) ?? void 0;
+      if (!leaf) {
+        new import_obsidian9.Notice("\u65E0\u6CD5\u6253\u5F00\u53F3\u4FA7\u7ECF\u6587\u9762\u677F\u3002");
+        return;
+      }
+      await leaf.setViewState({ type: VIEW_TYPE_GUA_TEXT, active: false });
+    }
+    this.guaTextOwner = owner;
+    if (leaf.view instanceof GuaTextView) leaf.view.setGroup(group, index);
+    await this.app.workspace.revealLeaf(leaf);
+  }
+  updateGuaText(owner, group) {
+    if (this.guaTextOwner !== owner) return;
+    this.getGuaTextView()?.updateGroup(group);
+  }
+  clearGuaText(owner) {
+    if (this.guaTextOwner !== owner) return;
+    this.guaTextOwner = null;
+    this.getGuaTextView()?.clear();
   }
   async activateGuaView() {
     const existing = this.app.workspace.getLeavesOfType(VIEW_TYPE_GUA)[0];
@@ -13760,7 +14804,7 @@ var ShushuWorkshopPlugin = class extends import_obsidian8.Plugin {
     }
     const leaf = this.app.workspace.getRightLeaf(false);
     if (!leaf) {
-      new import_obsidian8.Notice("\u65E0\u6CD5\u6253\u5F00\u53F3\u4FA7\u5366\u8C61\u9762\u677F\u3002");
+      new import_obsidian9.Notice("\u65E0\u6CD5\u6253\u5F00\u53F3\u4FA7\u5366\u8C61\u9762\u677F\u3002");
       return;
     }
     await leaf.setViewState({ type: VIEW_TYPE_GUA, active: false });

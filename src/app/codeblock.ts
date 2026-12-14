@@ -56,10 +56,17 @@ class ConfirmDeleteModal extends Modal {
   }
 }
 
+export interface GuaTextHost {
+  show(owner: object, group: GuaGroup, index: number): Promise<void>;
+  update(owner: object, group: GuaGroup): void;
+  clear(owner: object): void;
+}
+
 export function registerGuaCodeBlock(
   plugin: Plugin,
   writeback: GuaWriteback,
-  getCardScale?: () => number,
+  getCardScale: (() => number) | undefined,
+  textHost: GuaTextHost,
 ): void {
   plugin.registerMarkdownCodeBlockProcessor("yigua", (source, el, context) => {
     const child = new MarkdownRenderChild(el);
@@ -78,6 +85,8 @@ export function registerGuaCodeBlock(
     let selectedLine: number | null = null;
     let pending = false;
     let destroyed = false;
+    const guaTextOwner = {};
+    let guaTextLinked = false;
 
     const clearSelection = (): void => {
       if (selectedBlock === null && selectedLine === null) return;
@@ -185,6 +194,12 @@ export function registerGuaCodeBlock(
             draw();
           }
         },
+        onShowText: (index) => {
+          const target = blocks[index];
+          if (!target) return;
+          guaTextLinked = true;
+          void textHost.show(guaTextOwner, blocks, index);
+        },
         onDeriveBlock: (index) => {
           if (pending) return;
           const target = blocks[index];
@@ -231,6 +246,7 @@ export function registerGuaCodeBlock(
         currentSource = nextSource;
         selectedBlock = null;
         selectedLine = null;
+        if (guaTextLinked) textHost.update(guaTextOwner, blocks);
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error);
         new Notice(`卦象写回失败：${message}`);
@@ -247,6 +263,8 @@ export function registerGuaCodeBlock(
       pending = true;
       try {
         await writeback.remove(context, el, currentSource);
+        guaTextLinked = false;
+        textHost.clear(guaTextOwner);
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error);
         new Notice(`删除失败：${message}`);
@@ -257,6 +275,7 @@ export function registerGuaCodeBlock(
 
     child.register(() => {
       destroyed = true;
+      textHost.clear(guaTextOwner);
     });
     child.registerEvent(
       (plugin.app.workspace as unknown as Events).on("yigua:settings-changed", () => draw()),
