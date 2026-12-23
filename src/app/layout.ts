@@ -17,6 +17,7 @@ export interface GuaGroupRenderOptions {
   readonly onLineAttr?: (index: number, lineIndex: number, patch: LineAttrPatch) => void;
   readonly onShiYing?: (index: number, lineIndex: number) => void;
   readonly onShowText?: (index: number) => void;
+  readonly onZhuangGuaBlock?: (index: number) => void;
   readonly onDeriveBlock?: (index: number) => void;
   readonly onRemoveBlock?: (index: number) => void;
   /** 组级模式（整组统一），切换时应用到所有卦。 */
@@ -56,6 +57,9 @@ function buildCardOptions(
       : undefined,
     onShowText: options.onShowText
       ? () => options.onShowText?.(index)
+      : undefined,
+    onZhuangGua: options.onZhuangGuaBlock
+      ? () => options.onZhuangGuaBlock?.(index)
       : undefined,
     onDerive: options.onDeriveBlock
       ? () => options.onDeriveBlock?.(index)

@@ -1045,6 +1045,176 @@ function deriveGroupBlock(group, index) {
   return [...group.slice(0, index), baseWithLabel, ...derived, ...group.slice(end)];
 }
 
+// src/core/zhuanggua.ts
+var TIAN_GAN = ["\u7532", "\u4E59", "\u4E19", "\u4E01", "\u620A", "\u5DF1", "\u5E9A", "\u8F9B", "\u58EC", "\u7678"];
+var NAYIA_TABLE = {
+  \u4E7E: { inner: ["\u5B50", "\u5BC5", "\u8FB0"], outer: ["\u5348", "\u7533", "\u620C"], innerGan: "\u7532", outerGan: "\u58EC" },
+  \u5764: { inner: ["\u672A", "\u5DF3", "\u536F"], outer: ["\u4E11", "\u4EA5", "\u9149"], innerGan: "\u4E59", outerGan: "\u7678" },
+  \u9707: { inner: ["\u5B50", "\u5BC5", "\u8FB0"], outer: ["\u5348", "\u7533", "\u620C"], innerGan: "\u5E9A", outerGan: "\u5E9A" },
+  \u5DFD: { inner: ["\u4E11", "\u4EA5", "\u9149"], outer: ["\u672A", "\u5DF3", "\u536F"], innerGan: "\u8F9B", outerGan: "\u8F9B" },
+  \u574E: { inner: ["\u5BC5", "\u8FB0", "\u5348"], outer: ["\u7533", "\u620C", "\u5B50"], innerGan: "\u620A", outerGan: "\u620A" },
+  \u79BB: { inner: ["\u536F", "\u4E11", "\u4EA5"], outer: ["\u9149", "\u672A", "\u5DF3"], innerGan: "\u5DF1", outerGan: "\u5DF1" },
+  \u826E: { inner: ["\u8FB0", "\u5348", "\u7533"], outer: ["\u620C", "\u5B50", "\u5BC5"], innerGan: "\u4E19", outerGan: "\u4E19" },
+  \u5151: { inner: ["\u5DF3", "\u536F", "\u4E11"], outer: ["\u4EA5", "\u9149", "\u672A"], innerGan: "\u4E01", outerGan: "\u4E01" }
+};
+var WUXING_CN = {
+  metal: "\u91D1",
+  wood: "\u6728",
+  water: "\u6C34",
+  fire: "\u706B",
+  earth: "\u571F"
+};
+var SHENG = { \u6728: "\u706B", \u706B: "\u571F", \u571F: "\u91D1", \u91D1: "\u6C34", \u6C34: "\u6728" };
+var KE = { \u6728: "\u571F", \u571F: "\u6C34", \u6C34: "\u706B", \u706B: "\u91D1", \u91D1: "\u6728" };
+var LIU_SHEN_START = {
+  \u7532: 0,
+  \u4E59: 0,
+  \u4E19: 1,
+  \u4E01: 1,
+  \u620A: 2,
+  \u5DF1: 3,
+  \u5E9A: 4,
+  \u8F9B: 4,
+  \u58EC: 5,
+  \u7678: 5
+};
+function parseDayGan(sizhu) {
+  if (!sizhu) return void 0;
+  const tokens = sizhu.trim().split(/\s+/).filter((token) => token !== "");
+  const day = tokens[2];
+  if (!day) return void 0;
+  const gan = day.charAt(0);
+  if (!TIAN_GAN.includes(gan)) return void 0;
+  if (day.length >= 2 && !DI_ZHI.includes(day.charAt(1))) return void 0;
+  return gan;
+}
+function nayinForLines(lines) {
+  const gua = guaFromLines(lines);
+  if (!gua || gua.kind !== "hexagram") throw new Error("\u88C5\u5366\u9700\u8981\u516D\u5341\u56DB\u5366\uFF08\u516D\u4F4D\u723B\u6570\u636E\uFF09\u3002");
+  const lower = NAYIA_TABLE[gua.lower.name];
+  const upper = NAYIA_TABLE[gua.upper.name];
+  if (!lower || !upper) throw new Error(`\u7EB3\u7532\u8868\u7F3A\u5C11\u7ECF\u5366\uFF1A${gua.lower.name}/${gua.upper.name}`);
+  const result = [];
+  const append = (zhi, gan) => {
+    const wuxing = DIZHI_WUXING[zhi] ?? "";
+    result.push({ gan, zhi, wuxing, nayin: `${gan}${zhi}${wuxing}` });
+  };
+  for (const zhi of lower.inner) append(zhi, lower.innerGan);
+  for (const zhi of upper.outer) append(zhi, upper.outerGan);
+  return result;
+}
+function liuqinFor(palaceWuxing, lineWuxing) {
+  if (lineWuxing === palaceWuxing) return "\u5144\u5F1F";
+  if (SHENG[lineWuxing] === palaceWuxing) return "\u7236\u6BCD";
+  if (SHENG[palaceWuxing] === lineWuxing) return "\u5B50\u5B59";
+  if (KE[palaceWuxing] === lineWuxing) return "\u59BB\u8D22";
+  if (KE[lineWuxing] === palaceWuxing) return "\u5B98\u9B3C";
+  throw new Error(`\u65E0\u6CD5\u5224\u5B9A\u516D\u4EB2\uFF1A${palaceWuxing}/${lineWuxing}`);
+}
+function palaceTrigram(palace) {
+  const name = palace.slice(0, -1);
+  const trigram = TRIGRAMS.find((item) => item.name === name);
+  if (!trigram) throw new Error(`\u65E0\u6548\u7684\u5366\u5BAB\uFF1A${palace}`);
+  return trigram;
+}
+function palaceWuxingCn(palace) {
+  return WUXING_CN[palaceTrigram(palace).wuxing];
+}
+function shiYingFor(lines) {
+  const gua = guaFromLines(lines);
+  if (!gua || gua.kind !== "hexagram") return null;
+  const pureLines = palaceTrigram(gua.palace).lines.repeat(2);
+  const diff = [];
+  for (let index = 0; index < 6; index += 1) {
+    if (lines.charAt(index) !== pureLines.charAt(index)) diff.push(index);
+  }
+  let shi;
+  if (diff.length === 0) shi = 5;
+  else if (diff.length <= 5 && diff.every((value, index) => value === index)) shi = diff.length - 1;
+  else if (diff.join(",") === "0,1,2,4") shi = 3;
+  else if (diff.join(",") === "4") shi = 2;
+  else return null;
+  return { shi, ying: (shi + 3) % 6 };
+}
+function liuShenFor(dayGan) {
+  const start = LIU_SHEN_START[dayGan];
+  if (start === void 0) throw new Error(`\u65E0\u6548\u7684\u65E5\u5E72\uFF1A${dayGan}`);
+  return Array.from({ length: 6 }, (_, index) => {
+    const value = LIU_SHEN[(start + index) % LIU_SHEN.length];
+    if (!value) throw new Error("\u516D\u795E\u8868\u8D8A\u754C\u3002");
+    return value;
+  });
+}
+function fushenForLines(lines, palace) {
+  const gua = guaFromLines(lines);
+  if (!gua || gua.kind !== "hexagram") throw new Error("\u88C5\u5366\u9700\u8981\u516D\u5341\u56DB\u5366\uFF08\u516D\u4F4D\u723B\u6570\u636E\uFF09\u3002");
+  const palaceCn = palaceWuxingCn(palace);
+  const current = nayinForLines(lines).map((item) => liuqinFor(palaceCn, item.wuxing));
+  const present = new Set(current);
+  const missing = LIU_QIN.filter((qin) => !present.has(qin));
+  const result = Array.from({ length: 6 }, () => void 0);
+  if (missing.length === 0) return result;
+  const pureLines = palaceTrigram(palace).lines.repeat(2);
+  const pureNayin = nayinForLines(pureLines);
+  const pureQin = pureNayin.map((item) => liuqinFor(palaceCn, item.wuxing));
+  for (const qin of missing) {
+    const position = pureQin.indexOf(qin);
+    const source = position >= 0 ? pureNayin[position] : void 0;
+    if (position >= 0 && source) {
+      result[position] = `${qin}${source.zhi}${source.wuxing}`;
+    }
+  }
+  return result;
+}
+function resolveZhuangGuaContext(group, index, sizhi) {
+  const target = group[index];
+  if (!target) throw new RangeError("\u65E0\u6548\u7684\u5366\u8C61\u5E8F\u53F7\u3002");
+  const gua = guaFromLines(target.lines);
+  if (!gua || gua.kind !== "hexagram") throw new Error("\u88C5\u5366\u9700\u8981\u516D\u5341\u56DB\u5366\uFF08\u516D\u4F4D\u723B\u6570\u636E\uFF09\u3002");
+  const derived = isDerivedLabel(target.label);
+  let palace = gua.palace;
+  if (derived) {
+    const base = group.find((block) => !isDerivedLabel(block.label) && block.lines.length === 6);
+    const baseGua = base ? guaFromLines(base.lines) : null;
+    if (baseGua && baseGua.kind === "hexagram") palace = baseGua.palace;
+  }
+  const dayGan = derived ? void 0 : parseDayGan(sizhi?.sizhu);
+  return { palace, ...dayGan ? { dayGan } : {}, derived };
+}
+function assembleLiuyao(block, context) {
+  if (block.mode !== "liuyao") throw new Error("\u8BF7\u5148\u5207\u6362\u4E3A\u516D\u723B\u6A21\u5F0F\u3002");
+  if (block.lines.length !== 6) throw new Error("\u88C5\u5366\u9700\u8981\u516D\u5341\u56DB\u5366\uFF08\u516D\u4F4D\u723B\u6570\u636E\uFF09\u3002");
+  const nayin = nayinForLines(block.lines);
+  const palaceCn = palaceWuxingCn(context.palace);
+  const liushen = context.dayGan ? liuShenFor(context.dayGan) : void 0;
+  const fushen = context.derived ? void 0 : fushenForLines(block.lines, context.palace);
+  const shiYing = context.derived ? null : shiYingFor(block.lines);
+  const lineAttrs = nayin.map((item, index) => {
+    const prev = block.lineAttrs?.[index];
+    const liushenValue = context.derived ? void 0 : liushen ? liushen[index] : prev?.liushen;
+    const fucangValue = context.derived ? void 0 : fushen?.[index];
+    const attr = {
+      liuqin: liuqinFor(palaceCn, item.wuxing),
+      dizhi: item.zhi,
+      nayin: item.nayin,
+      ...prev?.dong !== void 0 ? { dong: prev.dong } : {},
+      ...liushenValue ? { liushen: liushenValue } : {},
+      ...fucangValue ? { fucang: fucangValue } : {}
+    };
+    const normalized = normalizeLineAttr(attr);
+    if (!normalized) throw new Error("\u88C5\u5366\u7ED3\u679C\u4E0D\u5728\u8BCD\u8868\u5185\u3002");
+    return normalized;
+  });
+  const meta = shiYing ? { shi: [shiYing.shi], ying: [shiYing.ying] } : void 0;
+  const next = { ...block, lineAttrs };
+  if (meta) next.meta = meta;
+  else delete next.meta;
+  return {
+    block: next,
+    liuShenSkipped: !context.derived && liushen === void 0
+  };
+}
+
 // src/ui/gua-renderer.ts
 var import_obsidian = require("obsidian");
 function hideFucang(block) {
@@ -1198,6 +1368,12 @@ function renderFooter(container, options) {
     showText.disabled = options.pending === true;
     showText.addEventListener("click", () => options.onShowText?.());
   }
+  if (options.onZhuangGua && block.mode === "liuyao" && block.lines.length === 6) {
+    const zhuangGua = appendEl(footer, "button", "yigua-action-button", "\u88C5\u5366");
+    zhuangGua.type = "button";
+    zhuangGua.disabled = options.pending === true;
+    zhuangGua.addEventListener("click", options.onZhuangGua);
+  }
   const canDerive = (block.mode === "meihua" || block.mode === "liuyao") && block.lines.length === 6 && !isDerivedLabel(block.label);
   if (options.onDerive && canDerive) {
     const derive = appendEl(footer, "button", "yigua-action-button", "\u6D3E\u751F");
@@ -1273,6 +1449,7 @@ function buildCardOptions(block, index, options) {
     onLineAttr: options.onLineAttr ? (lineIndex, patch) => options.onLineAttr?.(index, lineIndex, patch) : void 0,
     onShiYing: options.onShiYing ? (lineIndex) => options.onShiYing?.(index, lineIndex) : void 0,
     onShowText: options.onShowText ? () => options.onShowText?.(index) : void 0,
+    onZhuangGua: options.onZhuangGuaBlock ? () => options.onZhuangGuaBlock?.(index) : void 0,
     onDerive: options.onDeriveBlock ? () => options.onDeriveBlock?.(index) : void 0,
     onRemove: options.onRemoveBlock ? () => options.onRemoveBlock?.(index) : void 0
   };
@@ -13392,6 +13569,21 @@ function registerGuaCodeBlock(plugin, writeback, getCardScale, textHost) {
           if (!target) return;
           guaTextLinked = true;
           void textHost.show(guaTextOwner, blocks, index);
+        },
+        onZhuangGuaBlock: (index) => {
+          if (pending) return;
+          const target = blocks[index];
+          if (!target) return;
+          try {
+            const context2 = resolveZhuangGuaContext(blocks, index, sizhi);
+            const result = assembleLiuyao(target, context2);
+            if (result.liuShenSkipped) {
+              new import_obsidian4.Notice("\u56DB\u67F1\u672A\u586B\u5199\u6216\u65E0\u6CD5\u89E3\u6790\u65E5\u5E72\uFF0C\u5DF2\u8DF3\u8FC7\u516D\u795E\uFF1B\u586B\u5199\u56DB\u503C\u540E\u518D\u6B21\u88C5\u5366\u53EF\u8865\u9F50\u3002");
+            }
+            void commitGroup(replaceGroupBlock(blocks, index, result.block));
+          } catch (error) {
+            new import_obsidian4.Notice(error instanceof Error ? error.message : String(error));
+          }
         },
         onDeriveBlock: (index) => {
           if (pending) return;

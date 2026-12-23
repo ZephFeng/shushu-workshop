@@ -26,6 +26,7 @@ import {
   replaceGroupBlock,
   type GuaGroup,
 } from "../core/layout";
+import { assembleLiuyao, resolveZhuangGuaContext } from "../core/zhuanggua";
 import { renderGuaGroup } from "./layout";
 import { GuaPickerModal } from "./picker";
 import { SiZhiModal } from "./sizhi-modal";
@@ -199,6 +200,21 @@ export function registerGuaCodeBlock(
           if (!target) return;
           guaTextLinked = true;
           void textHost.show(guaTextOwner, blocks, index);
+        },
+        onZhuangGuaBlock: (index) => {
+          if (pending) return;
+          const target = blocks[index];
+          if (!target) return;
+          try {
+            const context = resolveZhuangGuaContext(blocks, index, sizhi);
+            const result = assembleLiuyao(target, context);
+            if (result.liuShenSkipped) {
+              new Notice("四柱未填写或无法解析日干，已跳过六神；填写四值后再次装卦可补齐。");
+            }
+            void commitGroup(replaceGroupBlock(blocks, index, result.block));
+          } catch (error) {
+            new Notice(error instanceof Error ? error.message : String(error));
+          }
         },
         onDeriveBlock: (index) => {
           if (pending) return;

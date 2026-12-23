@@ -16,6 +16,7 @@ export interface GuaRenderOptions {
   readonly onLineAttr?: (lineIndex: number, patch: LineAttrPatch) => void;
   readonly onShiYing?: (lineIndex: number) => void;
   readonly onShowText?: () => void;
+  readonly onZhuangGua?: () => void;
   readonly onDerive?: () => void;
   readonly onRemove?: () => void;
 }
@@ -217,6 +218,13 @@ function renderFooter(container: HTMLElement, options: GuaRenderOptions): void {
     showText.type = "button";
     showText.disabled = options.pending === true;
     showText.addEventListener("click", () => options.onShowText?.());
+  }
+  // 装卦：六爻六位卡可用（含变卦/互卦派生卡，按本卦宫论六亲）。
+  if (options.onZhuangGua && block.mode === "liuyao" && block.lines.length === 6) {
+    const zhuangGua = appendEl(footer, "button", "yigua-action-button", "装卦");
+    zhuangGua.type = "button";
+    zhuangGua.disabled = options.pending === true;
+    zhuangGua.addEventListener("click", options.onZhuangGua);
   }
   const canDerive =
     (block.mode === "meihua" || block.mode === "liuyao") &&
