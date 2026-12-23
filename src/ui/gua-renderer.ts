@@ -156,12 +156,16 @@ function renderLiuyaoBody(container: HTMLElement, options: GuaRenderOptions): vo
   const head = appendEl(container, "div", editing ? "yigua-ly-head is-editing" : "yigua-ly-head");
   const titles = editing
     ? hide
-      ? ["六神", "六亲", "纳甲", "爻画", "", "世应"]
+      ? ["六亲", "纳甲", "爻画", ""]
       : ["六神", "六亲", "纳甲", "爻画", "", "世应", "伏神"]
     : hide
-      ? ["六神", "六亲", "爻画", "", "世应"]
+      ? ["六亲", "爻画", ""]
       : ["六神", "六亲", "爻画", "", "世应", "伏神"];
-  for (const title of titles) appendEl(head, "span", "yigua-ly-th", title);
+  for (const title of titles) {
+    const th = appendEl(head, "span", "yigua-ly-th", title);
+    // 派生卡六亲从本卦宫：tooltip 说明一次，不每行重复。
+    if (hide && title === "六亲") th.title = "六亲从本卦宫";
+  }
 
   const body = appendEl(container, "div", "yigua-ly-body");
   for (let index = block.lines.length - 1; index >= 0; index -= 1) {
@@ -172,7 +176,8 @@ function renderLiuyaoBody(container: HTMLElement, options: GuaRenderOptions): vo
 
     if (editing) {
       // 六神 / 六亲：下拉框；纳甲、伏神（仅本卦）：输入框；爻画：点击翻转、Shift 设动爻；世应：点选。
-      appendTextPicker(row, LIU_SHEN, attr?.liushen, (liushen) => options.onLineAttr?.(index, { liushen }));
+      // 六神/世应只属本卦：派生卡不渲染这两列。
+      if (!hide) appendTextPicker(row, LIU_SHEN, attr?.liushen, (liushen) => options.onLineAttr?.(index, { liushen }));
       appendTextPicker(row, LIU_QIN, attr?.liuqin, (liuqin) => options.onLineAttr?.(index, { liuqin }));
       const nayin = appendEl(row, "input", "yigua-ly-nayin-input");
       nayin.type = "text";
@@ -180,13 +185,15 @@ function renderLiuyaoBody(container: HTMLElement, options: GuaRenderOptions): vo
       nayin.addEventListener("change", () => options.onLineAttr?.(index, { nayin: nayin.value.trim() || undefined }));
       appendLineButton(row, options, index, yang);
       appendEl(row, "span", "yigua-ly-dong", dongMark);
-      // 世应：单格按钮，点击在 空→世→应→空 间循环。
-      const isShi = block.meta?.shi?.includes(index) === true;
-      const isYing = block.meta?.ying?.includes(index) === true;
-      const label = isShi ? "世" : isYing ? "应" : "";
-      const btn = appendEl(row, "button", `yigua-shiying-btn${isShi || isYing ? " is-active" : ""}`, label);
-      btn.type = "button";
-      btn.addEventListener("click", () => options.onShiYing?.(index));
+      // 世应：单格按钮，点击在 空→世→应→空 间循环；仅本卦。
+      if (!hide) {
+        const isShi = block.meta?.shi?.includes(index) === true;
+        const isYing = block.meta?.ying?.includes(index) === true;
+        const label = isShi ? "世" : isYing ? "应" : "";
+        const btn = appendEl(row, "button", `yigua-shiying-btn${isShi || isYing ? " is-active" : ""}`, label);
+        btn.type = "button";
+        btn.addEventListener("click", () => options.onShiYing?.(index));
+      }
       if (!hide) {
         const fucang = appendEl(row, "input", "yigua-ly-fucang-input");
         fucang.type = "text";
@@ -194,15 +201,17 @@ function renderLiuyaoBody(container: HTMLElement, options: GuaRenderOptions): vo
         fucang.addEventListener("change", () => options.onLineAttr?.(index, { fucang: fucang.value.trim() || undefined }));
       }
     } else {
-      appendEl(row, "span", "yigua-ly-liushen", attr?.liushen ?? "");
+      if (!hide) appendEl(row, "span", "yigua-ly-liushen", attr?.liushen ?? "");
       appendEl(row, "span", "yigua-ly-nayin", formatLiuqinNayin(attr ?? {}));
       const line = appendEl(row, "div", `yigua-line ${yang ? "is-yang" : "is-yin"}${attr?.dong ? " is-dong" : ""}`);
       appendLineGraphic(line, yang);
       appendEl(row, "span", "yigua-ly-dong", dongMark);
-      const isShi = block.meta?.shi?.includes(index) === true;
-      const isYing = block.meta?.ying?.includes(index) === true;
-      const shiYing = isShi && isYing ? "世应" : isShi ? "世" : isYing ? "应" : "";
-      appendEl(row, "span", "yigua-ly-shiying", shiYing);
+      if (!hide) {
+        const isShi = block.meta?.shi?.includes(index) === true;
+        const isYing = block.meta?.ying?.includes(index) === true;
+        const shiYing = isShi && isYing ? "世应" : isShi ? "世" : isYing ? "应" : "";
+        appendEl(row, "span", "yigua-ly-shiying", shiYing);
+      }
       if (!hide) appendEl(row, "span", "yigua-ly-fucang", attr?.fucang ?? "");
     }
   }
@@ -279,6 +288,8 @@ export function renderGua(container: HTMLElement, options: GuaRenderOptions): vo
       appendEl(header, "span", "yigua-gua-palace", gua.palace);
     }
   }
+  // 本卦/互卦/变卦标签入卡头，与卦名同行居中；操作按钮统一留在卡底。
+  if (block.label) appendEl(header, "span", "yigua-gua-label", block.label);
 
   if (block.mode === "liuyao") {
     renderLiuyaoBody(container, options);
@@ -289,9 +300,4 @@ export function renderGua(container: HTMLElement, options: GuaRenderOptions): vo
   }
 
   renderFooter(container, options);
-
-  // 梅花/六爻模式始终保留标签占位行，保证本/互/变等卡片底部对齐。
-  if (block.label || block.mode === "meihua" || block.mode === "liuyao") {
-    appendEl(container, "div", "yigua-gua-label", block.label ?? "");
-  }
 }

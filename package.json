@@ -1,6 +1,6 @@
 {
   "name": "shushu-workshop",
-  "version": "0.6.0",
+  "version": "0.6.1",
   "description": "在 Obsidian 中展示卦象、手工排卦，并将结果保存为可编辑的 Markdown 笔记。",
   "private": true,
   "scripts": {

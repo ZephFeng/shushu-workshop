@@ -1,3 +1,4 @@
+import { Menu } from "obsidian";
 import type { GuaBlock, GuaMode } from "../core/block";
 import type { GuaSiZhi, LineAttrPatch } from "../core/attrs";
 import type { GuaGroup } from "../core/layout";
@@ -139,23 +140,33 @@ export function renderGuaGroup(
   if (options.interactive && options.onAddBlock) {
     const header = container.createDiv({ cls: "yigua-group-header" });
     if (options.onModeChange) {
-      // 组级模式：整组统一，切换时应用到所有卦。
-      const select = header.createEl("select", { cls: "yigua-group-mode-select" });
-      select.setAttribute("aria-label", "整组模式");
-      select.disabled = options.pending === true;
+      // 组级模式：整组统一，切换时应用到所有卦。chip + Obsidian Menu，弹层随主题。
       const modes: ReadonlyArray<readonly [string, string]> = [["", "普通"], ["meihua", "梅花"], ["liuyao", "六爻"]];
-      let liuyaoOption: HTMLOptionElement | null = null;
-      for (const [value, text] of modes) {
-        const option = select.createEl("option", { text });
-        option.value = value;
-        if ((options.mode ?? "") === value) option.selected = true;
-        if (value === "liuyao") liuyaoOption = option;
-      }
+      const current = options.mode ?? "";
+      const chip = header.createEl("button", {
+        cls: "yigua-group-mode-button",
+        text: modes.find(([value]) => value === current)?.[1] ?? "普通",
+      });
+      chip.type = "button";
+      chip.disabled = options.pending === true;
+      chip.setAttribute("aria-label", "整组模式");
+      chip.setAttribute("aria-haspopup", "menu");
       // 组内含三爻卦时无法开启六爻。
-      if (liuyaoOption) liuyaoOption.disabled = !group.every((block) => block.lines.length === 6);
-      select.addEventListener("change", () => {
-        const value = select.value;
-        options.onModeChange?.(value === "" ? undefined : (value as GuaMode));
+      const liuyaoOk = group.every((block) => block.lines.length === 6);
+      chip.addEventListener("click", () => {
+        const menu = new Menu();
+        for (const [value, text] of modes) {
+          menu.addItem((item) =>
+            item
+              .setTitle(text)
+              .setChecked(value === current)
+              .setDisabled(value === "liuyao" && !liuyaoOk)
+              .onClick(() => options.onModeChange?.(value === "" ? undefined : (value as GuaMode))),
+          );
+        }
+        // 键盘触发的 click 坐标为 0，统一按 chip 矩形定位，菜单落在 chip 正下方。
+        const rect = chip.getBoundingClientRect();
+        menu.showAtPosition({ x: rect.left, y: rect.bottom }, chip.ownerDocument);
       });
     }
     const button = header.createEl("button", {

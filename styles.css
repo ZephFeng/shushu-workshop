@@ -6,9 +6,10 @@
   --yigua-wuxing-earth: #8b4513;
 }
 
-/* 暗色主题下纯黑爻线不可见，水行改用极深蓝黑 */
+/* 暗色主题下提亮水/土，保证爻线在深背景上可读（对比度 >=3:1） */
 .theme-dark {
-  --yigua-wuxing-water: #3a3a5c;
+  --yigua-wuxing-water: #6ea8fe;
+  --yigua-wuxing-earth: #c98a4b;
 }
 
 .yigua-panel {
@@ -124,9 +125,9 @@
   width: 18rem;
 }
 
-/* 变卦/互卦不装伏藏：隐藏伏列并回落到原宽度，并排时不留空列 */
+/* 派生卡（变卦/互卦）收紧：无六神/世应/伏神列，卡宽随三列回落 */
 .yigua-gua-card.mode-liuyao.hide-fucang {
-  width: 14.5rem;
+  width: 10.5rem;
 }
 
 .yigua-sides {
@@ -190,8 +191,9 @@
 .yigua-gua-header {
   display: flex;
   align-items: baseline;
+  justify-content: center;
   flex-wrap: wrap;
-  gap: 0.45rem;
+  gap: 0.15rem 0.45rem;
   margin-bottom: 0.25rem;
 }
 
@@ -324,15 +326,18 @@
 
 .yigua-gua-footer {
   display: flex;
-  justify-content: flex-end;
+  justify-content: center;
   flex-wrap: wrap;
   gap: 0.35rem;
   margin-top: auto;
   padding-top: 0.45rem;
 }
 
-/* 组级模式切换：靠左，右侧「添加卦象」靠右 */
-.yigua-group-mode-select {
+/* 组级模式切换：靠左，右侧「添加卦象」靠右；chip 点击弹 Obsidian Menu */
+.yigua-group-mode-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
   margin-right: auto;
   max-width: 5rem;
   padding: 0.15rem 0.2rem;
@@ -342,6 +347,13 @@
   border: 1px solid var(--background-modifier-border);
   border-radius: var(--radius-s);
   box-shadow: none;
+  cursor: pointer;
+}
+
+.yigua-group-mode-button::after {
+  content: "▾";
+  color: var(--text-faint);
+  font-size: var(--font-ui-smaller);
 }
 
 .yigua-action-button {
@@ -461,7 +473,7 @@
 }
 
 .yigua-gua-card.mode-liuyao.is-interactive.hide-fucang {
-  width: 16.5rem;
+  width: 12.5rem;
 }
 
 .yigua-ly-head.is-editing,
@@ -469,15 +481,17 @@
   grid-template-columns: 2.7rem 2.7rem 3rem 3.6rem 0.9rem 1.4rem 3.3rem;
 }
 
-/* 隐藏伏列（变卦/互卦）：仅去掉末位伏列，前段列宽与本卦完全一致 */
-.yigua-ly-head.hide-fucang,
-.yigua-ly-row.hide-fucang {
-  grid-template-columns: 2.3rem 4.4rem 3.6rem 0.8rem 1.4rem;
+/* 派生卡收紧（hide-fucang 类在卡片容器上，须用后代选择器）：
+   阅读态三列＝六亲纳甲合并 / 爻画 / 动爻；编辑态四列＝六亲 / 纳甲 / 爻画 / 动爻。
+   列宽沿用本卦对应列，保证爻画宽度一致。 */
+.mode-liuyao.hide-fucang .yigua-ly-head,
+.mode-liuyao.hide-fucang .yigua-ly-row {
+  grid-template-columns: 4.4rem 3.6rem 0.8rem;
 }
 
-.yigua-ly-head.is-editing.hide-fucang,
-.yigua-ly-row.is-editing.hide-fucang {
-  grid-template-columns: 2.7rem 2.7rem 3rem 3.6rem 0.9rem 1.4rem;
+.mode-liuyao.hide-fucang .yigua-ly-head.is-editing,
+.mode-liuyao.hide-fucang .yigua-ly-row.is-editing {
+  grid-template-columns: 2.7rem 3rem 3.6rem 0.9rem;
 }
 
 /* 纯文本选择器：无边框背景，hover 才显示淡背景提示可点。
@@ -641,19 +655,18 @@
   font-size: var(--font-ui-small);
 }
 
+/* 本卦/互卦/变卦标签：卦名下一行独占整行，居中 */
 .yigua-gua-label {
-  margin-top: 0.6rem;
-  min-height: 1.4em;
+  flex: 0 0 100%;
   color: var(--text-muted);
   font-size: var(--font-ui-small);
-  line-height: 1.4;
   text-align: center;
 }
 
 .yigua-title-button:focus-visible,
 .yigua-line-button:focus-visible,
 .yigua-action-button:focus-visible,
-.yigua-group-mode-select:focus-visible,
+.yigua-group-mode-button:focus-visible,
 .yigua-group-add-button:focus-visible,
 .yigua-candidate:focus-visible {
   outline: 2px solid var(--interactive-accent);
@@ -772,6 +785,13 @@
 .yigua-sizhi-time {
   flex: 1 1 auto;
   min-width: 0;
+  /* 原生日历/时钟弹层跟随主题；只作用于输入框，不碰 root/body */
+  color-scheme: light;
+}
+
+.theme-dark .yigua-sizhi-date,
+.theme-dark .yigua-sizhi-time {
+  color-scheme: dark;
 }
 
 .yigua-sizhi-row {
