@@ -1,5 +1,6 @@
 import { MarkdownView, Notice, Plugin } from "obsidian";
 import { registerGuaCodeBlock } from "./app/codeblock";
+import { registerEditorMenu } from "./app/editor-menu";
 import { GuaWriteback } from "./app/writeback";
 import type { GuaGroup } from "./core/layout";
 import { GuaTextView, VIEW_TYPE_GUA_TEXT } from "./ui/GuaTextView";
@@ -36,6 +37,7 @@ export default class ShushuWorkshopPlugin extends Plugin {
       update: (owner, group) => this.updateGuaText(owner, group),
       clear: (owner) => this.clearGuaText(owner),
     });
+    registerEditorMenu(this);
     this.addSettingTab(new ShushuWorkshopSettingTab(this.app, this));
 
     this.addRibbonIcon("hexagon", "Shushu Workshop：打开卦象面板", () => {

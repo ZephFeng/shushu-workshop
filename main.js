@@ -28,7 +28,7 @@ module.exports = __toCommonJS(main_exports);
 var import_obsidian10 = require("obsidian");
 
 // src/app/codeblock.ts
-var import_obsidian5 = require("obsidian");
+var import_obsidian4 = require("obsidian");
 
 // src/core/attrs.ts
 var LIU_QIN = ["\u7236\u6BCD", "\u5144\u5F1F", "\u5B50\u5B59", "\u59BB\u8D22", "\u5B98\u9B3C"];
@@ -1549,59 +1549,33 @@ function renderGuaGroup(container, group, options) {
   });
 }
 
-// src/app/picker.ts
-var import_obsidian3 = require("obsidian");
-var GuaPickerModal = class extends import_obsidian3.Modal {
-  constructor(app, onPick) {
-    super(app);
-    this.onPick = onPick;
-    this.input = null;
-    this.list = null;
-  }
-  onOpen() {
-    this.titleEl.setText("\u6DFB\u52A0\u5366\u8C61");
-    this.contentEl.addClass("yigua-picker");
-    this.input = this.contentEl.createEl("input", {
-      cls: "yigua-search",
-      attr: {
-        type: "text",
-        placeholder: "\u8F93\u5165\u5366\u540D\uFF0C\u5982\uFF1A\u4E7E\u3001\u5927\u6709\u3001\u706B\u5929\u5927\u6709",
-        "aria-label": "\u8F93\u5165\u5366\u540D"
-      }
-    });
-    this.input.addEventListener("input", () => this.renderCandidates());
-    this.list = this.contentEl.createDiv({ cls: "yigua-candidates" });
-    this.renderCandidates();
-  }
-  onClose() {
-    this.contentEl.empty();
-  }
-  renderCandidates() {
-    if (!this.list) return;
-    const query = this.input?.value.trim() ?? "";
-    const exact = searchGua(query);
-    const candidates = exact.length > 0 ? exact : suggestGua(query);
-    this.list.empty();
-    if (candidates.length === 0) {
-      this.list.createDiv({ cls: "yigua-preview-empty", text: "\u8F93\u5165\u5366\u540D\u4EE5\u641C\u7D22\u3002" });
-      return;
-    }
-    for (const gua of candidates) {
-      const button = this.list.createEl("button", { cls: "yigua-candidate" });
-      button.type = "button";
-      const subtitle = gua.kind === "hexagram" ? `${kindName(gua.kind)} \xB7 ${gua.palace}` : `${kindName(gua.kind)} \xB7 ${gua.symbol}`;
-      button.createEl("span", { cls: "yigua-candidate-name", text: gua.name });
-      button.createEl("span", { cls: "yigua-candidate-meta", text: subtitle });
-      button.addEventListener("click", () => {
-        this.onPick(gua);
-        this.close();
-      });
-    }
-  }
-};
+// src/core/presets.ts
+var DEFAULT_GUA_LINES = "111111";
+function createDefaultGuaBlock(mode) {
+  const base = createGuaBlock(DEFAULT_GUA_LINES);
+  return mode ? setGuaMode(base, mode) : base;
+}
+function guaPreset(id, title, mode) {
+  const createDefaultBlock = () => createDefaultGuaBlock(mode);
+  return {
+    id,
+    system: "gua",
+    title,
+    codeBlockLang: "yigua",
+    mode,
+    createDefaultBlock,
+    createDefaultMarkdown: () => toYiguaMarkdown(createDefaultBlock())
+  };
+}
+var GUA_PRESETS = [
+  guaPreset("gua-plain", "\u666E\u901A\u5366\u8C61"),
+  guaPreset("gua-liuyao", "\u516D\u723B", "liuyao"),
+  guaPreset("gua-meihua", "\u6885\u82B1\u6613\u6570", "meihua")
+];
+var SYSTEM_PRESETS = [...GUA_PRESETS];
 
 // src/app/sizhi-modal.ts
-var import_obsidian4 = require("obsidian");
+var import_obsidian3 = require("obsidian");
 
 // node_modules/lunar-typescript/dist/lib/index.mjs
 var _SolarUtil = class _SolarUtil {
@@ -13349,7 +13323,7 @@ function parseGongli(text2) {
   if (!match) return null;
   return { date: `${match[1]}-${match[2]}-${match[3]}`, time: `${match[4]}:${match[5]}` };
 }
-var SiZhiModal = class extends import_obsidian4.Modal {
+var SiZhiModal = class extends import_obsidian3.Modal {
   constructor(app, initial, onSave) {
     super(app);
     this.initial = initial;
@@ -13407,7 +13381,7 @@ var SiZhiModal = class extends import_obsidian4.Modal {
     const dateMatch = /^(\d{4})-(\d{2})-(\d{2})$/.exec(this.dateInput.value.trim());
     const timeMatch = /^(\d{2}):(\d{2})$/.exec(this.timeInput.value.trim());
     if (!dateMatch || !timeMatch) {
-      new import_obsidian4.Notice("\u8BF7\u5148\u9009\u62E9\u516C\u5386\u65E5\u671F\u4E0E\u65F6\u95F4\u3002");
+      new import_obsidian3.Notice("\u8BF7\u5148\u9009\u62E9\u516C\u5386\u65E5\u671F\u4E0E\u65F6\u95F4\u3002");
       return;
     }
     try {
@@ -13424,7 +13398,7 @@ var SiZhiModal = class extends import_obsidian4.Modal {
         if (input && value) input.value = value;
       }
     } catch (error) {
-      new import_obsidian4.Notice(error instanceof Error ? error.message : String(error));
+      new import_obsidian3.Notice(error instanceof Error ? error.message : String(error));
     }
   }
   onClose() {
@@ -13434,7 +13408,7 @@ var SiZhiModal = class extends import_obsidian4.Modal {
 };
 
 // src/app/codeblock.ts
-var ConfirmDeleteModal = class extends import_obsidian5.Modal {
+var ConfirmDeleteModal = class extends import_obsidian4.Modal {
   constructor(app, onConfirm) {
     super(app);
     this.onConfirm = onConfirm;
@@ -13459,7 +13433,7 @@ var ConfirmDeleteModal = class extends import_obsidian5.Modal {
 };
 function registerGuaCodeBlock(plugin, writeback, getCardScale, textHost) {
   plugin.registerMarkdownCodeBlockProcessor("yigua", (source, el, context) => {
-    const child = new import_obsidian5.MarkdownRenderChild(el);
+    const child = new import_obsidian4.MarkdownRenderChild(el);
     context.addChild(child);
     const parsed = parseGroupSource(source);
     if (!parsed.ok) {
@@ -13527,17 +13501,8 @@ function registerGuaCodeBlock(plugin, writeback, getCardScale, textHost) {
         },
         onAddBlock: () => {
           if (pending) return;
-          new GuaPickerModal(plugin.app, (gua) => {
-            const mode = blocks.find((block2) => block2.mode)?.mode;
-            let block = createGuaBlock(gua.lines);
-            if (mode) {
-              try {
-                block = setGuaMode(block, mode);
-              } catch {
-              }
-            }
-            void commitGroup(insertGroupBlock(blocks, block));
-          }).open();
+          const mode = blocks.find((block) => block.mode)?.mode;
+          void commitGroup(insertGroupBlock(blocks, createDefaultGuaBlock(mode)));
         },
         onLineAttr: (index, lineIndex, patch) => {
           if (pending) return;
@@ -13552,7 +13517,7 @@ function registerGuaCodeBlock(plugin, writeback, getCardScale, textHost) {
             const next = setBlockLineAttr(target, lineIndex, merged);
             void commitGroup(replaceGroupBlock(blocks, index, next));
           } catch (error) {
-            new import_obsidian5.Notice(error instanceof Error ? error.message : String(error));
+            new import_obsidian4.Notice(error instanceof Error ? error.message : String(error));
           }
         },
         onShiYing: (index, lineIndex) => {
@@ -13563,7 +13528,7 @@ function registerGuaCodeBlock(plugin, writeback, getCardScale, textHost) {
             const next = cycleShiYing(target, lineIndex);
             void commitGroup(replaceGroupBlock(blocks, index, next));
           } catch (error) {
-            new import_obsidian5.Notice(error instanceof Error ? error.message : String(error));
+            new import_obsidian4.Notice(error instanceof Error ? error.message : String(error));
           }
         },
         mode: blocks.find((block) => block.mode)?.mode,
@@ -13573,7 +13538,7 @@ function registerGuaCodeBlock(plugin, writeback, getCardScale, textHost) {
             const next = blocks.map((block) => setGuaMode(block, mode));
             void commitGroup(next);
           } catch (error) {
-            new import_obsidian5.Notice(error instanceof Error ? error.message : String(error));
+            new import_obsidian4.Notice(error instanceof Error ? error.message : String(error));
             draw();
           }
         },
@@ -13591,11 +13556,11 @@ function registerGuaCodeBlock(plugin, writeback, getCardScale, textHost) {
             const context2 = resolveZhuangGuaContext(blocks, index, sizhi);
             const result = assembleLiuyao(target, context2);
             if (result.liuShenSkipped) {
-              new import_obsidian5.Notice("\u56DB\u67F1\u672A\u586B\u5199\u6216\u65E0\u6CD5\u89E3\u6790\u65E5\u5E72\uFF0C\u5DF2\u8DF3\u8FC7\u516D\u795E\uFF1B\u586B\u5199\u56DB\u503C\u540E\u518D\u6B21\u88C5\u5366\u53EF\u8865\u9F50\u3002");
+              new import_obsidian4.Notice("\u56DB\u67F1\u672A\u586B\u5199\u6216\u65E0\u6CD5\u89E3\u6790\u65E5\u5E72\uFF0C\u5DF2\u8DF3\u8FC7\u516D\u795E\uFF1B\u586B\u5199\u56DB\u503C\u540E\u518D\u6B21\u88C5\u5366\u53EF\u8865\u9F50\u3002");
             }
             void commitGroup(replaceGroupBlock(blocks, index, result.block));
           } catch (error) {
-            new import_obsidian5.Notice(error instanceof Error ? error.message : String(error));
+            new import_obsidian4.Notice(error instanceof Error ? error.message : String(error));
           }
         },
         onDeriveBlock: (index) => {
@@ -13606,11 +13571,11 @@ function registerGuaCodeBlock(plugin, writeback, getCardScale, textHost) {
             const next = deriveGroupBlock(blocks, index);
             const hasDong = (target.lineAttrs ?? []).some((attr) => attr.dong === true);
             if (target.mode === "meihua" && !hasDong) {
-              new import_obsidian5.Notice("\u672A\u8BBE\u52A8\u723B\uFF0C\u5DF2\u4EC5\u751F\u6210\u4E92\u5366\u3002");
+              new import_obsidian4.Notice("\u672A\u8BBE\u52A8\u723B\uFF0C\u5DF2\u4EC5\u751F\u6210\u4E92\u5366\u3002");
             }
             void commitGroup(next);
           } catch (error) {
-            new import_obsidian5.Notice(error instanceof Error ? error.message : String(error));
+            new import_obsidian4.Notice(error instanceof Error ? error.message : String(error));
           }
         },
         onRemoveBlock: (index) => {
@@ -13624,7 +13589,7 @@ function registerGuaCodeBlock(plugin, writeback, getCardScale, textHost) {
           try {
             void commitGroup(removeGroupBlock(blocks, index));
           } catch (error) {
-            new import_obsidian5.Notice(error instanceof Error ? error.message : String(error));
+            new import_obsidian4.Notice(error instanceof Error ? error.message : String(error));
           }
         }
       });
@@ -13646,7 +13611,7 @@ function registerGuaCodeBlock(plugin, writeback, getCardScale, textHost) {
         if (guaTextLinked) textHost.update(guaTextOwner, blocks);
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error);
-        new import_obsidian5.Notice(`\u5366\u8C61\u5199\u56DE\u5931\u8D25\uFF1A${message}`);
+        new import_obsidian4.Notice(`\u5366\u8C61\u5199\u56DE\u5931\u8D25\uFF1A${message}`);
       } finally {
         if (!destroyed) {
           pending = false;
@@ -13663,7 +13628,7 @@ function registerGuaCodeBlock(plugin, writeback, getCardScale, textHost) {
         textHost.clear(guaTextOwner);
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error);
-        new import_obsidian5.Notice(`\u5220\u9664\u5931\u8D25\uFF1A${message}`);
+        new import_obsidian4.Notice(`\u5220\u9664\u5931\u8D25\uFF1A${message}`);
       } finally {
         if (!destroyed) pending = false;
       }
@@ -13684,6 +13649,78 @@ function registerGuaCodeBlock(plugin, writeback, getCardScale, textHost) {
     });
     draw();
   });
+}
+
+// src/app/editor-menu.ts
+var import_obsidian5 = require("obsidian");
+
+// src/core/insert.ts
+var OPEN_FENCE = /^\s{0,3}(`{3,}|~{3,})/;
+function fenceInfo(row) {
+  const match = OPEN_FENCE.exec(row);
+  if (!match) return null;
+  const fence = match[1] ?? "";
+  const rest = row.slice(match[0].length).trim();
+  return { char: fence[0] ?? "", length: fence.length, hasInfo: rest.length > 0 };
+}
+function planBlockInsertion(fullText, blockMarkdown, cursor) {
+  const rows = fullText.replace(/\r\n?/g, "\n").split("\n");
+  let open = null;
+  for (let index = 0; index < cursor.line; index += 1) {
+    const info = fenceInfo(rows[index] ?? "");
+    if (!info) continue;
+    if (!open) {
+      open = { char: info.char, length: info.length };
+    } else if (info.char === open.char && info.length >= open.length && !info.hasInfo) {
+      open = null;
+    }
+  }
+  if (open) {
+    return { ok: false, error: "\u5149\u6807\u4F4D\u4E8E\u4EE3\u7801\u5757\u5185\u90E8\uFF0C\u8BF7\u5148\u5C06\u5149\u6807\u79FB\u51FA\u4EE3\u7801\u5757\u518D\u63D2\u5165\u6392\u76D8\u3002" };
+  }
+  if (fenceInfo(rows[cursor.line] ?? "")) {
+    return { ok: false, error: "\u5149\u6807\u6240\u5728\u884C\u662F\u4EE3\u7801\u5757\u56F4\u680F\uFF0C\u8BF7\u5148\u5C06\u5149\u6807\u79FB\u5230\u666E\u901A\u6587\u672C\u884C\u518D\u63D2\u5165\u6392\u76D8\u3002" };
+  }
+  const prefix = cursor.ch > 0 ? "\n" : "";
+  return { ok: true, text: `${prefix}${blockMarkdown}
+` };
+}
+
+// src/app/editor-menu.ts
+function registerEditorMenu(plugin) {
+  plugin.registerEvent(
+    plugin.app.workspace.on("editor-menu", (menu, editor) => {
+      menu.addItem((item) => {
+        const submenu = item.setSubmenu?.();
+        if (submenu) {
+          item.setTitle("\u6DFB\u52A0\u6392\u76D8").setIcon("hexagon");
+          for (const preset of SYSTEM_PRESETS) {
+            submenu.addItem(
+              (sub) => sub.setTitle(preset.title).onClick(() => insertPreset(editor, preset))
+            );
+          }
+        } else {
+          item.setTitle("\u6DFB\u52A0\u6392\u76D8").setIsLabel(true);
+          for (const preset of SYSTEM_PRESETS) {
+            menu.addItem(
+              (flat) => flat.setTitle(`\u6DFB\u52A0\u6392\u76D8\uFF1A${preset.title}`).onClick(() => insertPreset(editor, preset))
+            );
+          }
+        }
+      });
+    })
+  );
+}
+function insertPreset(editor, preset) {
+  const cursor = editor.getCursor("from");
+  const plan = planBlockInsertion(editor.getValue(), preset.createDefaultMarkdown(), cursor);
+  if (!plan.ok) {
+    new import_obsidian5.Notice(plan.error);
+    return;
+  }
+  editor.replaceSelection(plan.text);
+  editor.focus();
+  new import_obsidian5.Notice(`\u5DF2\u63D2\u5165\uFF1A${preset.title}\uFF08\u4E7E\u4E3A\u5929\uFF09`);
 }
 
 // src/app/writeback.ts
@@ -14948,6 +14985,7 @@ var ShushuWorkshopPlugin = class extends import_obsidian10.Plugin {
       update: (owner, group) => this.updateGuaText(owner, group),
       clear: (owner) => this.clearGuaText(owner)
     });
+    registerEditorMenu(this);
     this.addSettingTab(new ShushuWorkshopSettingTab(this.app, this));
     this.addRibbonIcon("hexagon", "Shushu Workshop\uFF1A\u6253\u5F00\u5366\u8C61\u9762\u677F", () => {
       void this.activateGuaView();

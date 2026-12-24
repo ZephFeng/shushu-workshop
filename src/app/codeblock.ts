@@ -8,7 +8,6 @@ import {
   type Plugin,
 } from "obsidian";
 import {
-  createGuaBlock,
   cycleShiYing,
   parseGroupSource,
   serializeGroupSource,
@@ -28,7 +27,7 @@ import {
 } from "../core/layout";
 import { assembleLiuyao, resolveZhuangGuaContext } from "../core/zhuanggua";
 import { renderGuaGroup } from "./layout";
-import { GuaPickerModal } from "./picker";
+import { createDefaultGuaBlock } from "../core/presets";
 import { SiZhiModal } from "./sizhi-modal";
 import type { GuaWriteback } from "./writeback";
 
@@ -142,20 +141,10 @@ export function registerGuaCodeBlock(
         },
         onAddBlock: () => {
           if (pending) return;
-          new GuaPickerModal(plugin.app, (gua) => {
-            // 新卦跟随同组已有卦的模式（梅花/六爻），保持整组一致；
-            // 三爻卦无法开启六爻时回退为普通模式。
-            const mode = blocks.find((block) => block.mode)?.mode;
-            let block = createGuaBlock(gua.lines);
-            if (mode) {
-              try {
-                block = setGuaMode(block, mode);
-              } catch {
-                // 保留普通模式
-              }
-            }
-            void commitGroup(insertGroupBlock(blocks, block));
-          }).open();
+          // 直插默认卦（乾为天）追加到组末，跟随同组已有卦的模式保持整组一致；
+          // 默认卦恒为六爻位，setGuaMode 不会因爻数抛错。
+          const mode = blocks.find((block) => block.mode)?.mode;
+          void commitGroup(insertGroupBlock(blocks, createDefaultGuaBlock(mode)));
         },
         onLineAttr: (index, lineIndex, patch) => {
           if (pending) return;
