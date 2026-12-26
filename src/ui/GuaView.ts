@@ -129,7 +129,12 @@ export class GuaView extends ItemView {
     }
     const editor = target.editor;
     const markdown = toYiguaMarkdown(createGuaBlock(this.selected.lines));
-    const plan = planBlockInsertion(editor.getValue(), markdown, editor.getCursor("from"));
+    const plan = planBlockInsertion(
+      editor.getValue(),
+      markdown,
+      editor.getCursor("from"),
+      editor.somethingSelected(),
+    );
     if (!plan.ok) {
       new Notice(plan.error);
       return;

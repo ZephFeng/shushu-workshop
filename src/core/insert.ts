@@ -27,6 +27,7 @@ function fenceInfo(row: string): FenceInfo | null {
 
 /**
  * 规划在光标处插入一个完整代码块所需的 replaceSelection 文本。
+ * 存在选区时拒绝，避免 replaceSelection 删除用户选中的原文；
  * 光标位于未闭合围栏内、或光标行本身是围栏行时拒绝，避免撕裂已有代码块；
  * 其余情况沿用侧栏插入范式：行中加换行前缀，尾部补换行把原剩余内容推到块后。
  */
@@ -34,7 +35,11 @@ export function planBlockInsertion(
   fullText: string,
   blockMarkdown: string,
   cursor: InsertCursor,
+  hasSelection = false,
 ): InsertionPlan {
+  if (hasSelection) {
+    return { ok: false, error: "当前有选中文字，请先取消选择再插入排盘，避免替换原有内容。" };
+  }
   const rows = fullText.replace(/\r\n?/g, "\n").split("\n");
   let open: { readonly char: string; readonly length: number } | null = null;
   for (let index = 0; index < cursor.line; index += 1) {

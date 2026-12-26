@@ -36,7 +36,12 @@ export function registerEditorMenu(plugin: Plugin): void {
 
 function insertPreset(editor: Editor, preset: PresetDescriptor): void {
   const cursor = editor.getCursor("from");
-  const plan = planBlockInsertion(editor.getValue(), preset.createDefaultMarkdown(), cursor);
+  const plan = planBlockInsertion(
+    editor.getValue(),
+    preset.createDefaultMarkdown(),
+    cursor,
+    editor.somethingSelected(),
+  );
   if (!plan.ok) {
     new Notice(plan.error);
     return;

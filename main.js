@@ -13663,7 +13663,10 @@ function fenceInfo(row) {
   const rest = row.slice(match[0].length).trim();
   return { char: fence[0] ?? "", length: fence.length, hasInfo: rest.length > 0 };
 }
-function planBlockInsertion(fullText, blockMarkdown, cursor) {
+function planBlockInsertion(fullText, blockMarkdown, cursor, hasSelection = false) {
+  if (hasSelection) {
+    return { ok: false, error: "\u5F53\u524D\u6709\u9009\u4E2D\u6587\u5B57\uFF0C\u8BF7\u5148\u53D6\u6D88\u9009\u62E9\u518D\u63D2\u5165\u6392\u76D8\uFF0C\u907F\u514D\u66FF\u6362\u539F\u6709\u5185\u5BB9\u3002" };
+  }
   const rows = fullText.replace(/\r\n?/g, "\n").split("\n");
   let open = null;
   for (let index = 0; index < cursor.line; index += 1) {
@@ -13713,7 +13716,12 @@ function registerEditorMenu(plugin) {
 }
 function insertPreset(editor, preset) {
   const cursor = editor.getCursor("from");
-  const plan = planBlockInsertion(editor.getValue(), preset.createDefaultMarkdown(), cursor);
+  const plan = planBlockInsertion(
+    editor.getValue(),
+    preset.createDefaultMarkdown(),
+    cursor,
+    editor.somethingSelected()
+  );
   if (!plan.ok) {
     new import_obsidian5.Notice(plan.error);
     return;
@@ -14910,7 +14918,12 @@ var GuaView = class extends import_obsidian8.ItemView {
     }
     const editor = target.editor;
     const markdown = toYiguaMarkdown(createGuaBlock(this.selected.lines));
-    const plan = planBlockInsertion(editor.getValue(), markdown, editor.getCursor("from"));
+    const plan = planBlockInsertion(
+      editor.getValue(),
+      markdown,
+      editor.getCursor("from"),
+      editor.somethingSelected()
+    );
     if (!plan.ok) {
       new import_obsidian8.Notice(plan.error);
       return;

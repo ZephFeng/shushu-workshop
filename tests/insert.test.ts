@@ -13,6 +13,13 @@ describe("光标插入规划", () => {
     expect(planBlockInsertion("hello", MD, { line: 0, ch: 0 })).toEqual({ ok: true, text: `${MD}\n` });
   });
 
+  it("有选中文字时拒绝，避免替换并删除原文", () => {
+    expect(planBlockInsertion("hello", MD, { line: 0, ch: 3 }, true)).toEqual({
+      ok: false,
+      error: "当前有选中文字，请先取消选择再插入排盘，避免替换原有内容。",
+    });
+  });
+
   it("光标在未闭合围栏内拒绝（```/~~~/带语言/缩进开栏）", () => {
     expect(planBlockInsertion("before\n```js\nconst a = 1;\n", MD, { line: 2, ch: 0 }).ok).toBe(false);
     expect(planBlockInsertion("before\n~~~\nx\n", MD, { line: 2, ch: 0 }).ok).toBe(false);
