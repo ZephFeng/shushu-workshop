@@ -13,6 +13,7 @@ import {
 import {
   insertGroupBlock,
   meihuaYongSide,
+  promoteFirstDerivedBlock,
   removeGroupBlock,
   replaceGroupBlock,
 } from "../src/core/layout";
@@ -74,6 +75,20 @@ describe("卦象组", () => {
     const group = [createGuaBlock("111111"), createGuaBlock("000000")];
     expect(removeGroupBlock(group, 0).map((block) => block.lines)).toEqual(["000000"]);
     expect(() => removeGroupBlock([createGuaBlock("111111")], 0)).toThrow();
+  });
+
+  it("首位派生卡提升为本卦，其余标签与原数组保持不变", () => {
+    const orphan = [
+      { ...createGuaBlock("111111"), label: "互卦" },
+      { ...createGuaBlock("000000"), label: "变卦" },
+    ];
+    const next = promoteFirstDerivedBlock(orphan);
+    expect(next.map((block) => block.label)).toEqual(["本卦", "变卦"]);
+    expect(next[1]).toBe(orphan[1]);
+    expect(orphan.map((block) => block.label)).toEqual(["互卦", "变卦"]);
+
+    const custom = [{ ...createGuaBlock("111111"), label: "问事" }];
+    expect(promoteFirstDerivedBlock(custom)).toBe(custom);
   });
 
   it("meihuaYongSide 按动爻所在卦计算用卦", () => {

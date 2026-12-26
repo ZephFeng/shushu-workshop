@@ -6,7 +6,7 @@ import {
   setGuaMode,
   type GuaBlock,
 } from "../src/core/block";
-import { deriveGroupBlock, isDerivedLabel } from "../src/core/layout";
+import { deriveGroupBlock, isDerivedLabel, removeGroupBlock } from "../src/core/layout";
 
 function withDong(block: GuaBlock, index: number): GuaBlock {
   return setBlockLineAttr(block, index, { dong: true });
@@ -81,6 +81,26 @@ describe("派生到卦象组", () => {
     expect(twice).toHaveLength(3);
     expect(twice[1]?.lines).toBe("111110");
     expect(twice[2]?.lines).toBe("110101");
+  });
+
+  it("梅花删除原本卦后，首位互卦成为新本卦并可重新派生", () => {
+    const original = deriveGroupBlock([withDong(meihua("111101"), 2)], 0);
+    const remaining = removeGroupBlock(original, 0);
+    expect(remaining.map((block) => block.label)).toEqual(["本卦", "变卦"]);
+
+    const rederived = deriveGroupBlock(remaining, 0);
+    expect(rederived.map((block) => block.label)).toEqual(["本卦", "互卦"]);
+    expect(rederived[0]?.lines).toBe(remaining[0]?.lines);
+  });
+
+  it("六爻删除原本卦后，原变卦成为新本卦并可重新派生", () => {
+    const original = deriveGroupBlock([withDong(liuyao("111101"), 2)], 0);
+    const remaining = removeGroupBlock(original, 0);
+    expect(remaining).toHaveLength(1);
+    expect(remaining[0]?.label).toBe("本卦");
+
+    const rederived = deriveGroupBlock([withDong(remaining[0]!, 0)], 0);
+    expect(rederived.map((block) => block.label)).toEqual(["本卦", "变卦"]);
   });
 
   it("普通模式与三爻卦不可派生", () => {

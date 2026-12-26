@@ -21,6 +21,7 @@ import type { GuaLineAttr, GuaSiZhi } from "../core/attrs";
 import {
   deriveGroupBlock,
   insertGroupBlock,
+  promoteFirstDerivedBlock,
   removeGroupBlock,
   replaceGroupBlock,
   type GuaGroup,
@@ -78,7 +79,7 @@ export function registerGuaCodeBlock(
       return;
     }
 
-    let blocks: GuaGroup = parsed.blocks;
+    let blocks: GuaGroup = promoteFirstDerivedBlock(parsed.blocks);
     let sizhi: GuaSiZhi | undefined = parsed.sizhi;
     let currentSource = source;
     let selectedBlock: number | null = null;

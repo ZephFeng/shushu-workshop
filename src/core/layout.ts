@@ -32,7 +32,8 @@ export function removeGroupBlock(group: GuaGroup, index: number): GuaGroup {
     throw new RangeError("无效的卦象序号。");
   }
   if (group.length <= 1) throw new Error("一个卦象组至少保留一个卦。");
-  return group.filter((_, blockIndex) => blockIndex !== index);
+  const remaining = group.filter((_, blockIndex) => blockIndex !== index);
+  return promoteFirstDerivedBlock(remaining);
 }
 
 /** Which trigram is 用 in 梅花 mode: the side containing the moving line. */
@@ -48,6 +49,13 @@ const DERIVED_LABELS: ReadonlySet<string> = new Set(["互卦", "变卦"]);
 /** 互卦/变卦是派生卡，不应再显示「派生」。 */
 export function isDerivedLabel(label: string | undefined): boolean {
   return label !== undefined && DERIVED_LABELS.has(label);
+}
+
+/** 首位派生卡提升为新的本卦；其余卡片及标签保持不变，不修改原数组。 */
+export function promoteFirstDerivedBlock(group: GuaGroup): GuaGroup {
+  const first = group[0];
+  if (!first || !isDerivedLabel(first.label)) return group;
+  return [{ ...first, label: "本卦" }, ...group.slice(1)];
 }
 
 function deriveCard(lines: string, mode: GuaMode, label: string): GuaBlock {

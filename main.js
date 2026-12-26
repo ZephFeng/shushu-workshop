@@ -1003,7 +1003,8 @@ function removeGroupBlock(group, index) {
     throw new RangeError("\u65E0\u6548\u7684\u5366\u8C61\u5E8F\u53F7\u3002");
   }
   if (group.length <= 1) throw new Error("\u4E00\u4E2A\u5366\u8C61\u7EC4\u81F3\u5C11\u4FDD\u7559\u4E00\u4E2A\u5366\u3002");
-  return group.filter((_, blockIndex) => blockIndex !== index);
+  const remaining = group.filter((_, blockIndex) => blockIndex !== index);
+  return promoteFirstDerivedBlock(remaining);
 }
 function meihuaYongSide(block) {
   if (block.mode !== "meihua") return null;
@@ -1014,6 +1015,11 @@ function meihuaYongSide(block) {
 var DERIVED_LABELS = /* @__PURE__ */ new Set(["\u4E92\u5366", "\u53D8\u5366"]);
 function isDerivedLabel(label) {
   return label !== void 0 && DERIVED_LABELS.has(label);
+}
+function promoteFirstDerivedBlock(group) {
+  const first = group[0];
+  if (!first || !isDerivedLabel(first.label)) return group;
+  return [{ ...first, label: "\u672C\u5366" }, ...group.slice(1)];
 }
 function deriveCard(lines, mode, label) {
   return { ...setGuaMode(createGuaBlock(lines), mode), label };
@@ -13441,7 +13447,7 @@ function registerGuaCodeBlock(plugin, writeback, getCardScale, textHost) {
       el.createEl("pre", { cls: "yigua-invalid-source", text: source });
       return;
     }
-    let blocks = parsed.blocks;
+    let blocks = promoteFirstDerivedBlock(parsed.blocks);
     let sizhi = parsed.sizhi;
     let currentSource = source;
     let selectedBlock = null;
