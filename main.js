@@ -14888,7 +14888,8 @@ var GuaView = class extends import_obsidian8.ItemView {
     this.previewEl.empty();
     if (this.selected) {
       const block = createGuaBlock(this.selected.lines);
-      renderGua(this.previewEl, {
+      const card = this.previewEl.createDiv();
+      renderGua(card, {
         block,
         interactive: false,
         onShowText: () => this.showText(block)
@@ -14908,11 +14909,13 @@ var GuaView = class extends import_obsidian8.ItemView {
       return;
     }
     const editor = target.editor;
-    const cursor = editor.getCursor();
-    const prefix = cursor.ch > 0 ? "\n" : "";
     const markdown = toYiguaMarkdown(createGuaBlock(this.selected.lines));
-    editor.replaceSelection(`${prefix}${markdown}
-`);
+    const plan = planBlockInsertion(editor.getValue(), markdown, editor.getCursor("from"));
+    if (!plan.ok) {
+      new import_obsidian8.Notice(plan.error);
+      return;
+    }
+    editor.replaceSelection(plan.text);
     editor.focus();
     new import_obsidian8.Notice(`\u5DF2\u63D2\u5165\uFF1A${this.selected.name}`);
   }

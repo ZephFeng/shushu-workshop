@@ -1,6 +1,7 @@
 import { ItemView, Notice, type MarkdownView, type WorkspaceLeaf } from "obsidian";
 import { createGuaBlock, toYiguaMarkdown, type GuaBlock } from "../core/block";
 import { kindName, searchGua, suggestGua, type Gua } from "../core/gua";
+import { planBlockInsertion } from "../core/insert";
 import { renderGua } from "./gua-renderer";
 
 export const VIEW_TYPE_GUA = "shushu-workshop-gua";
@@ -103,7 +104,8 @@ export class GuaView extends ItemView {
     this.previewEl.empty();
     if (this.selected) {
       const block = createGuaBlock(this.selected.lines);
-      renderGua(this.previewEl, {
+      const card = this.previewEl.createDiv();
+      renderGua(card, {
         block,
         interactive: false,
         onShowText: () => this.showText(block),
@@ -126,10 +128,13 @@ export class GuaView extends ItemView {
       return;
     }
     const editor = target.editor;
-    const cursor = editor.getCursor();
-    const prefix = cursor.ch > 0 ? "\n" : "";
     const markdown = toYiguaMarkdown(createGuaBlock(this.selected.lines));
-    editor.replaceSelection(`${prefix}${markdown}\n`);
+    const plan = planBlockInsertion(editor.getValue(), markdown, editor.getCursor("from"));
+    if (!plan.ok) {
+      new Notice(plan.error);
+      return;
+    }
+    editor.replaceSelection(plan.text);
     editor.focus();
     new Notice(`已插入：${this.selected.name}`);
   }
