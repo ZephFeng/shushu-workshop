@@ -2,7 +2,9 @@ import { ItemView, Notice, type MarkdownView, type WorkspaceLeaf } from "obsidia
 import { createGuaBlock, toYiguaMarkdown, type GuaBlock } from "../core/block";
 import { kindName, searchGua, suggestGua, type Gua } from "../core/gua";
 import { planBlockInsertion } from "../core/insert";
+import type { GuaGroup } from "../core/layout";
 import { renderGua } from "./gua-renderer";
+import { GuaTextPanel } from "./GuaTextView";
 
 export const VIEW_TYPE_GUA = "shushu-workshop-gua";
 
@@ -11,13 +13,16 @@ export class GuaView extends ItemView {
   private candidatesEl: HTMLElement | null = null;
   private previewEl: HTMLElement | null = null;
   private insertButton: HTMLButtonElement | null = null;
+  private textDetails: HTMLDetailsElement | null = null;
+  private textPanel: GuaTextPanel | null = null;
   private selected: Gua | null = null;
   private candidates: Gua[] = [];
 
   constructor(
     leaf: WorkspaceLeaf,
     private readonly getMarkdownTarget: () => MarkdownView | null,
-    private readonly showText: (block: GuaBlock) => void,
+    private readonly onPreviewText: () => void,
+    private readonly onViewClose: () => void,
   ) {
     super(leaf);
   }
@@ -27,7 +32,7 @@ export class GuaView extends ItemView {
   }
 
   override getDisplayText(): string {
-    return "Shushu Workshop · 卦象";
+    return "术数工坊";
   }
 
   override getIcon(): string {
@@ -37,12 +42,13 @@ export class GuaView extends ItemView {
   override async onOpen(): Promise<void> {
     this.contentEl.empty();
     this.contentEl.addClass("yigua-panel");
-    this.contentEl.createEl("h2", { text: "卦象" });
-    this.contentEl.createEl("p", {
+
+    const search = this.contentEl.createDiv({ cls: "yigua-workshop-search" });
+    search.createEl("p", {
       cls: "yigua-panel-description",
       text: "输入八卦或六十四卦名称，预览后由您决定是否插入。",
     });
-    this.input = this.contentEl.createEl("input", {
+    this.input = search.createEl("input", {
       cls: "yigua-search",
       attr: {
         type: "text",
@@ -51,20 +57,64 @@ export class GuaView extends ItemView {
       },
     });
     this.input.addEventListener("input", () => this.updateFromInput());
-    this.candidatesEl = this.contentEl.createDiv({ cls: "yigua-candidates" });
-    this.previewEl = this.contentEl.createDiv({ cls: "yigua-preview" });
-    const footer = this.contentEl.createDiv({ cls: "yigua-panel-footer" });
+    this.candidatesEl = search.createDiv({ cls: "yigua-candidates" });
+    this.previewEl = search.createDiv({ cls: "yigua-preview" });
+    const footer = search.createDiv({ cls: "yigua-panel-footer" });
     this.insertButton = footer.createEl("button", { text: "插入到笔记", cls: "mod-cta" });
     this.insertButton.type = "button";
     this.insertButton.disabled = true;
     this.insertButton.addEventListener("click", () => this.insertIntoMarkdown());
-    this.render();
+
+    this.textDetails = this.contentEl.createEl("details", { cls: "yigua-text-disclosure" });
+    this.textDetails.createEl("summary", {
+      cls: "yigua-text-disclosure-summary",
+      text: "经文",
+    });
+    const textContainer = this.textDetails.createDiv({ cls: "yigua-text-disclosure-content" });
+    this.textPanel = new GuaTextPanel(textContainer);
+
+    this.render(false);
   }
 
   override async onClose(): Promise<void> {
     this.selected = null;
     this.candidates = [];
+    this.textPanel?.destroy();
+    this.textPanel = null;
+    this.input = null;
+    this.candidatesEl = null;
+    this.previewEl = null;
+    this.insertButton = null;
+    this.textDetails = null;
     this.contentEl.empty();
+    this.onViewClose();
+  }
+
+  showTextGroup(group: GuaGroup, index: number): void {
+    this.textPanel?.setGroup(group, index);
+    if (this.textDetails) {
+      this.textDetails.open = true;
+      this.textDetails.scrollIntoView({ block: "nearest" });
+    }
+  }
+
+  updateTextGroup(group: GuaGroup): void {
+    this.textPanel?.updateGroup(group);
+  }
+
+  clearText(): void {
+    this.textPanel?.clear();
+  }
+
+  private syncPreviewText(block: GuaBlock | null): void {
+    this.onPreviewText();
+    if (block) {
+      this.textPanel?.setGroup([block], 0);
+      if (this.textDetails) this.textDetails.open = true;
+    } else {
+      this.textPanel?.clear();
+      if (this.textDetails) this.textDetails.open = false;
+    }
   }
 
   private updateFromInput(): void {
@@ -87,7 +137,7 @@ export class GuaView extends ItemView {
     this.render();
   }
 
-  private render(): void {
+  private render(syncText = true): void {
     if (!this.candidatesEl || !this.previewEl || !this.insertButton) return;
     this.candidatesEl.empty();
     for (const candidate of this.candidates) {
@@ -102,14 +152,12 @@ export class GuaView extends ItemView {
     }
 
     this.previewEl.empty();
+    let textBlock: GuaBlock | null = null;
     if (this.selected) {
       const block = createGuaBlock(this.selected.lines);
+      if (this.selected.kind === "hexagram") textBlock = block;
       const card = this.previewEl.createDiv();
-      renderGua(card, {
-        block,
-        interactive: false,
-        onShowText: () => this.showText(block),
-      });
+      renderGua(card, { block, interactive: false });
     } else {
       const query = this.input?.value.trim() ?? "";
       const text = query
@@ -118,6 +166,7 @@ export class GuaView extends ItemView {
       this.previewEl.createDiv({ cls: "yigua-preview-empty", text });
     }
     this.insertButton.disabled = this.selected === null;
+    if (syncText) this.syncPreviewText(textBlock);
   }
 
   private insertIntoMarkdown(): void {

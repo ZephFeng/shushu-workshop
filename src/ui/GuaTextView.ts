@@ -1,38 +1,24 @@
-import { ItemView, type WorkspaceLeaf } from "obsidian";
 import type { GuaBlock } from "../core/block";
 import { getGuaTextModel, resolveGuaTextIndex, type GuaTextLine } from "../core/gua-text";
-import type { GuaGroup } from "../core/layout";
+import { isDerivedLabel, type GuaGroup } from "../core/layout";
 
-export const VIEW_TYPE_GUA_TEXT = "shushu-workshop-gua-text";
+/** 旧版独立经文 ItemView 的类型，仅用于升级后的工作区清理。 */
+export const LEGACY_VIEW_TYPE_GUA_TEXT = "shushu-workshop-gua-text";
 
-export class GuaTextView extends ItemView {
+/** 嵌入统一术数工坊侧栏的经文面板，支持折叠阅读与写回更新。 */
+export class GuaTextPanel {
   private group: GuaGroup = [];
   private activeIndex: number | null = null;
 
-  constructor(leaf: WorkspaceLeaf) {
-    super(leaf);
-  }
-
-  override getViewType(): string {
-    return VIEW_TYPE_GUA_TEXT;
-  }
-
-  override getDisplayText(): string {
-    return "术数工坊 · 经文";
-  }
-
-  override getIcon(): string {
-    return "book-open";
-  }
-
-  override async onOpen(): Promise<void> {
+  constructor(private readonly container: HTMLElement) {
+    this.container.addClass("yigua-text-view");
     this.render();
   }
 
-  override async onClose(): Promise<void> {
+  destroy(): void {
     this.group = [];
     this.activeIndex = null;
-    this.contentEl.empty();
+    this.container.empty();
   }
 
   setGroup(group: GuaGroup, index: number): void {
@@ -63,13 +49,12 @@ export class GuaTextView extends ItemView {
   }
 
   private render(): void {
-    this.contentEl.addClass("yigua-text-view");
-    this.contentEl.empty();
+    this.container.empty();
     const block = this.activeIndex === null ? undefined : this.group[this.activeIndex];
     if (!block) {
-      this.contentEl.createDiv({
+      this.container.createDiv({
         cls: "yigua-text-empty",
-        text: "点击卦象卡片或右侧预览的“经文”按钮，在这里查看卦辞、爻辞。",
+        text: "输入并选择六十四卦，或点击笔记卡片中的“经文”按钮，在这里查看卦辞、爻辞。",
       });
       return;
     }
@@ -77,15 +62,17 @@ export class GuaTextView extends ItemView {
     if (this.group.length > 1) this.renderTabs();
     const model = getGuaTextModel(block);
     if (!model) {
-      this.contentEl.createDiv({ cls: "yigua-error", text: "未找到此卦的卦辞、爻辞。" });
+      this.container.createDiv({ cls: "yigua-error", text: "未找到此卦的卦辞、爻辞。" });
       return;
     }
 
-    const header = this.contentEl.createDiv({ cls: "yigua-text-header" });
+    const header = this.container.createDiv({ cls: "yigua-text-header" });
     header.createEl("h2", { cls: "yigua-text-title", text: model.name });
-    if (block.label) header.createDiv({ cls: "yigua-text-subtitle", text: block.label });
+    if (block.label && block.label !== "本卦" && !isDerivedLabel(block.label)) {
+      header.createDiv({ cls: "yigua-text-subtitle", text: block.label });
+    }
 
-    const body = this.contentEl.createDiv({ cls: "yigua-text-body" });
+    const body = this.container.createDiv({ cls: "yigua-text-body" });
     const judgment = body.createDiv({ cls: "yigua-text-judgment" });
     judgment.createEl("h3", { text: "卦辞" });
     judgment.createEl("p", { text: model.guaci });
@@ -97,7 +84,7 @@ export class GuaTextView extends ItemView {
   }
 
   private renderTabs(): void {
-    const tabs = this.contentEl.createDiv({ cls: "yigua-text-tabs" });
+    const tabs = this.container.createDiv({ cls: "yigua-text-tabs" });
     tabs.setAttribute("role", "tablist");
     this.group.forEach((block, index) => {
       const active = index === this.activeIndex;

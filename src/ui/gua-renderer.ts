@@ -288,8 +288,10 @@ export function renderGua(container: HTMLElement, options: GuaRenderOptions): vo
       appendEl(header, "span", "yigua-gua-palace", gua.palace);
     }
   }
-  // 本卦/互卦/变卦标签入卡头，与卦名同行居中；操作按钮统一留在卡底。
-  if (block.label) appendEl(header, "span", "yigua-gua-label", block.label);
+  // 普通模式隐藏本/互/变角色文字；自定义标签及梅花、六爻的角色标签保留。
+  const hidePlainRoleLabel = block.mode === undefined &&
+    (block.label === "本卦" || isDerivedLabel(block.label));
+  if (block.label && !hidePlainRoleLabel) appendEl(header, "span", "yigua-gua-label", block.label);
 
   if (block.mode === "liuyao") {
     renderLiuyaoBody(container, options);

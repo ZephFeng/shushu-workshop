@@ -3,7 +3,7 @@ import { registerGuaCodeBlock } from "./app/codeblock";
 import { registerEditorMenu } from "./app/editor-menu";
 import { GuaWriteback } from "./app/writeback";
 import type { GuaGroup } from "./core/layout";
-import { GuaTextView, VIEW_TYPE_GUA_TEXT } from "./ui/GuaTextView";
+import { LEGACY_VIEW_TYPE_GUA_TEXT } from "./ui/GuaTextView";
 import { GuaView, VIEW_TYPE_GUA } from "./ui/GuaView";
 import {
   DEFAULT_SETTINGS,
@@ -15,6 +15,8 @@ export default class ShushuWorkshopPlugin extends Plugin {
   private writeback!: GuaWriteback;
   private lastMarkdownView: MarkdownView | null = null;
   private guaTextOwner: object | null = null;
+  private guaTextRequest = 0;
+  private guaViewActivation: Promise<GuaView | null> | null = null;
   private readonly guaPreviewTextOwner = {};
   override settings: ShushuWorkshopSettings = { ...DEFAULT_SETTINGS };
 
@@ -23,12 +25,15 @@ export default class ShushuWorkshopPlugin extends Plugin {
     this.writeback = new GuaWriteback(this.app);
     this.lastMarkdownView = this.app.workspace.getActiveViewOfType(MarkdownView);
 
-    this.registerView(VIEW_TYPE_GUA_TEXT, (leaf) => new GuaTextView(leaf));
     this.registerView(VIEW_TYPE_GUA, (leaf) => new GuaView(
       leaf,
       () => this.getMarkdownTarget(),
-      (block) => void this.showGuaText(this.guaPreviewTextOwner, [block], 0),
+      () => this.handlePreviewText(),
+      () => this.handleGuaViewClose(),
     ));
+    this.app.workspace.onLayoutReady(() => {
+      this.app.workspace.detachLeavesOfType(LEGACY_VIEW_TYPE_GUA_TEXT);
+    });
     this.registerEvent(this.app.workspace.on("active-leaf-change", (leaf) => {
       if (leaf?.view instanceof MarkdownView) this.lastMarkdownView = leaf.view;
     }));
@@ -40,12 +45,12 @@ export default class ShushuWorkshopPlugin extends Plugin {
     registerEditorMenu(this);
     this.addSettingTab(new ShushuWorkshopSettingTab(this.app, this));
 
-    this.addRibbonIcon("hexagon", "Shushu Workshop：打开卦象面板", () => {
+    this.addRibbonIcon("hexagon", "Shushu Workshop：打开术数工坊面板", () => {
       void this.activateGuaView();
     });
     this.addCommand({
       id: "open-gua-panel",
-      name: "打开卦象面板",
+      name: "打开术数工坊面板",
       callback: () => void this.activateGuaView(),
     });
   }
@@ -56,9 +61,10 @@ export default class ShushuWorkshopPlugin extends Plugin {
   }
 
   override onunload(): void {
+    this.guaTextRequest += 1;
     this.guaTextOwner = null;
     this.app.workspace.detachLeavesOfType(VIEW_TYPE_GUA);
-    this.app.workspace.detachLeavesOfType(VIEW_TYPE_GUA_TEXT);
+    this.app.workspace.detachLeavesOfType(LEGACY_VIEW_TYPE_GUA_TEXT);
   }
 
   private getMarkdownTarget(): MarkdownView | null {
@@ -69,49 +75,70 @@ export default class ShushuWorkshopPlugin extends Plugin {
     return active?.file ? active : null;
   }
 
-  private getGuaTextView(): GuaTextView | null {
-    const view = this.app.workspace.getLeavesOfType(VIEW_TYPE_GUA_TEXT)[0]?.view;
-    return view instanceof GuaTextView ? view : null;
+  private getGuaView(): GuaView | null {
+    const view = this.app.workspace.getLeavesOfType(VIEW_TYPE_GUA)[0]?.view;
+    return view instanceof GuaView ? view : null;
+  }
+
+  private handlePreviewText(): void {
+    this.guaTextRequest += 1;
+    this.guaTextOwner = this.guaPreviewTextOwner;
+  }
+
+  private handleGuaViewClose(): void {
+    this.guaTextRequest += 1;
+    this.guaTextOwner = null;
   }
 
   private async showGuaText(owner: object, group: GuaGroup, index: number): Promise<void> {
-    let leaf = this.app.workspace.getLeavesOfType(VIEW_TYPE_GUA_TEXT)[0];
-    if (!leaf) {
-      leaf = this.app.workspace.getRightLeaf(false) ?? undefined;
-      if (!leaf) {
-        new Notice("无法打开右侧经文面板。");
-        return;
-      }
-      await leaf.setViewState({ type: VIEW_TYPE_GUA_TEXT, active: false });
-    }
+    const request = ++this.guaTextRequest;
+    const view = await this.activateGuaView();
+    if (!view || request !== this.guaTextRequest) return;
     this.guaTextOwner = owner;
-    if (leaf.view instanceof GuaTextView) leaf.view.setGroup(group, index);
-    await this.app.workspace.revealLeaf(leaf);
+    view.showTextGroup(group, index);
   }
 
   private updateGuaText(owner: object, group: GuaGroup): void {
     if (this.guaTextOwner !== owner) return;
-    this.getGuaTextView()?.updateGroup(group);
+    this.getGuaView()?.updateTextGroup(group);
   }
 
   private clearGuaText(owner: object): void {
     if (this.guaTextOwner !== owner) return;
+    this.guaTextRequest += 1;
     this.guaTextOwner = null;
-    this.getGuaTextView()?.clear();
+    this.getGuaView()?.clearText();
   }
 
-  private async activateGuaView(): Promise<void> {
+  private async activateGuaView(): Promise<GuaView | null> {
+    if (this.guaViewActivation) return this.guaViewActivation;
+
     const existing = this.app.workspace.getLeavesOfType(VIEW_TYPE_GUA)[0];
     if (existing) {
       await this.app.workspace.revealLeaf(existing);
-      return;
+      if (existing.view instanceof GuaView) return existing.view;
+      new Notice("无法打开术数工坊面板。");
+      return null;
     }
+
+    this.guaViewActivation = this.createGuaView();
+    try {
+      return await this.guaViewActivation;
+    } finally {
+      this.guaViewActivation = null;
+    }
+  }
+
+  private async createGuaView(): Promise<GuaView | null> {
     const leaf = this.app.workspace.getRightLeaf(false);
     if (!leaf) {
-      new Notice("无法打开右侧卦象面板。");
-      return;
+      new Notice("无法打开术数工坊面板。");
+      return null;
     }
     await leaf.setViewState({ type: VIEW_TYPE_GUA, active: false });
     await this.app.workspace.revealLeaf(leaf);
+    if (leaf.view instanceof GuaView) return leaf.view;
+    new Notice("无法打开术数工坊面板。");
+    return null;
   }
 }
